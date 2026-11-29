@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { WebRoleConfig, WebRoleKey, getRoleConfig } from '@/lib/webAuth';
 import { WebFinanceData } from '@/lib/types';
 import FinancePanel from './components/FinancePanel';
@@ -15,6 +15,80 @@ interface StoredSession {
   role: WebRoleKey;
   userName: string;
 }
+
+
+type IconName = 'wallet' | 'coins' | 'box' | 'mail' | 'chat' | 'menu' | 'close' | 'logout' | 'download';
+
+const ICON_PATHS: Record<IconName, React.ReactNode> = {
+  wallet: (
+    <>
+      <path d="M3 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v1" />
+      <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2H5a2 2 0 0 1-2-1" />
+      <circle cx="16.5" cy="13.5" r="1" />
+    </>
+  ),
+  coins: (
+    <>
+      <circle cx="9" cy="9" r="6" />
+      <path d="M15.2 7.2A6 6 0 1 1 7.2 15.2" />
+      <path d="M9 7v4M7.5 9h3" />
+    </>
+  ),
+  box: (
+    <>
+      <path d="M21 8 12 3 3 8v8l9 5 9-5V8Z" />
+      <path d="m3 8 9 5 9-5M12 13v8" />
+    </>
+  ),
+  mail: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="m3 7 9 6 9-6" />
+    </>
+  ),
+  chat: <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z" />,
+  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  close: <path d="M6 6l12 12M18 6 6 18" />,
+  logout: (
+    <>
+      <path d="M9 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3" />
+      <path d="m16 8 4 4-4 4M20 12H9" />
+    </>
+  ),
+  download: (
+    <>
+      <path d="M12 4v11m0 0-4-4m4 4 4-4" />
+      <path d="M5 19h14" />
+    </>
+  ),
+};
+
+function Icon({ name, size = 22 }: { name: IconName; size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {ICON_PATHS[name]}
+    </svg>
+  );
+}
+
+const MENU_ICON: Record<MenuTab, IconName> = {
+  keuangan: 'wallet',
+  kas: 'coins',
+  inventaris: 'box',
+  surat: 'mail',
+  chatbot: 'chat',
+};
 
 const STORAGE_KEY = 'dkc_web_session_v1';
 
@@ -42,6 +116,12 @@ export default function HomePage() {
 
   // PWA Install Prompt
   const [installPrompt, setInstallPrompt] = useState<any>(null);
+  const [showIosHint, setShowIosHint] = useState(false);
+
+  // Header drawer (menu HP)
+  const [menuOpen, setMenuOpen] = useState(false);
+  const drawerCloseRef = useRef<HTMLButtonElement>(null);
+  const swipeStartX = useRef<number | null>(null);
 
   useEffect(() => {
     if ('serviceWorker' in navigator) {
@@ -54,6 +134,37 @@ export default function HomePage() {
     window.addEventListener('beforeinstallprompt', onBeforeInstall);
     return () => window.removeEventListener('beforeinstallprompt', onBeforeInstall);
   }, []);
+
+  // iOS Safari tidak punya beforeinstallprompt -> tampilkan petunjuk manual
+  useEffect(() => {
+    const ua = window.navigator.userAgent;
+    const isIOS = /iphone|ipad|ipod/i.test(ua);
+    const standalone =
+      window.matchMedia?.('(display-mode: standalone)').matches ||
+      (window.navigator as any).standalone === true;
+    setShowIosHint(isIOS && !standalone);
+  }, []);
+
+  // Drawer: kunci scroll, tutup dengan Esc, tutup otomatis saat layar melebar
+  useEffect(() => {
+    if (!menuOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    drawerCloseRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    const onResize = () => {
+      if (window.innerWidth >= 900) setMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onResize);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [menuOpen]);
 
   const triggerInstall = async () => {
     if (!installPrompt) return;
@@ -73,29 +184,76 @@ export default function HomePage() {
     return 'inventaris';
   };
 
-  useEffect(() => {
+  const expireSession = useCallback((message: string) => {
     try {
-      const params = new URLSearchParams(window.location.search);
-      const aksesParam = params.get('akses');
-      if (aksesParam) {
-        setCodeInput(aksesParam);
-      }
-
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as StoredSession;
-        const cfg = getRoleConfig(parsed?.role);
-        if (cfg) {
-          setSession({ role: cfg.key, userName: parsed.userName || cfg.shortLabel });
-          setActiveTab(getDefaultTab(cfg));
-        }
-      }
+      localStorage.removeItem(STORAGE_KEY);
     } catch {
-      // ignore invalid storage
-    } finally {
-      setReady(true);
+      // ignore
     }
+    setSession(null);
+    setFinanceData(null);
+    setMenuOpen(false);
+    setLoginError(message);
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const aksesParam = params.get('akses');
+        if (aksesParam) {
+          setCodeInput(aksesParam);
+          // Jangan biarkan kode akses tertinggal di riwayat / bilah alamat
+          window.history.replaceState(null, '', window.location.pathname);
+        }
+
+        // Sesi yang sah ada di cookie server; localStorage hanya cadangan tampilan
+        const res = await fetch('/api/auth/me', { cache: 'no-store' });
+        if (res.ok) {
+          const json = await res.json();
+          const cfg = getRoleConfig(json?.session?.role);
+          if (cfg && !cancelled) {
+            const next: StoredSession = {
+              role: cfg.key,
+              userName: json.session.userName || cfg.shortLabel,
+            };
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+            setSession(next);
+            setActiveTab(getDefaultTab(cfg));
+          }
+        } else if (localStorage.getItem(STORAGE_KEY)) {
+          localStorage.removeItem(STORAGE_KEY);
+          if (!cancelled) setLoginError('Sesi berakhir. Silakan masuk lagi.');
+        }
+      } catch {
+        // offline / error jaringan: tampilkan layar masuk
+      } finally {
+        if (!cancelled) setReady(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Jika server menjawab 401 di mana pun (cookie habis), kembali ke layar masuk
+  useEffect(() => {
+    if (!session) return;
+    const originalFetch = window.fetch;
+    window.fetch = async (...args: Parameters<typeof fetch>) => {
+      const res = await originalFetch(...args);
+      const input = args[0];
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (res.status === 401 && url.includes('/api/') && !url.includes('/api/auth/')) {
+        expireSession('Sesi berakhir. Silakan masuk lagi.');
+      }
+      return res;
+    };
+    return () => {
+      window.fetch = originalFetch;
+    };
+  }, [session, expireSession]);
 
   const loadFinance = useCallback(async (book: string) => {
     setFinanceLoading(true);
@@ -151,12 +309,14 @@ export default function HomePage() {
   };
 
   const handleLogout = () => {
+    fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     try {
       localStorage.removeItem(STORAGE_KEY);
     } catch {
       // ignore
     }
     setSession(null);
+    setMenuOpen(false);
     setFinanceData(null);
     setCodeInput('');
     setLoginError('');
@@ -218,6 +378,7 @@ export default function HomePage() {
                 value={nameInput}
                 onChange={(e) => setNameInput(e.target.value)}
                 placeholder="Contoh: Budi"
+                autoComplete="name"
               />
             </div>
 
@@ -232,8 +393,10 @@ export default function HomePage() {
                   value={codeInput}
                   onChange={(e) => setCodeInput(e.target.value)}
                   placeholder="Masukkan kode akses"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
                   required
-                  autoFocus
                 />
                 <button
                   type="button"
@@ -303,96 +466,209 @@ export default function HomePage() {
     '--badge-text': roleConfig.theme.badgeText,
   } as React.CSSProperties;
 
-  // BUILD SIMPLE MENU ITEMS BASED ON ROLE PERMISSIONS
-  const menuItems: { id: MenuTab; label: string; icon: string }[] = [];
+  // MENU ITEMS BERDASARKAN HAK AKSES
+  const menuItems: { id: MenuTab; label: string; desc: string }[] = [];
   if (roleConfig.permissions.finance) {
-    menuItems.push({ id: 'keuangan', label: 'Keuangan', icon: '💰' });
+    menuItems.push({ id: 'keuangan', label: 'Keuangan', desc: 'Transaksi, pos & rekap saldo' });
   }
   if (roleConfig.permissions.kas) {
-    menuItems.push({ id: 'kas', label: 'Kas Anggota', icon: '🪙' });
+    menuItems.push({ id: 'kas', label: 'Kas Anggota', desc: 'Iuran bulanan anggota' });
   }
   if (roleConfig.permissions.inventaris) {
     menuItems.push({
       id: 'inventaris',
-      label: roleConfig.permissions.unitOnly
-        ? `Inventaris ${roleConfig.shortLabel}`
-        : 'Inventaris',
-      icon: '📦',
+      label: roleConfig.permissions.unitOnly ? `Inventaris ${roleConfig.shortLabel}` : 'Inventaris',
+      desc: 'Data barang & kondisi',
     });
   }
   if (roleConfig.permissions.surat) {
-    menuItems.push({ id: 'surat', label: 'Persuratan', icon: '✉️' });
+    menuItems.push({ id: 'surat', label: 'Persuratan', desc: 'Arsip surat masuk & keluar' });
   }
-  menuItems.push({ id: 'chatbot', label: 'Chat Bot', icon: '💬' });
+  menuItems.push({ id: 'chatbot', label: 'Chat Bot', desc: 'Asisten AI untuk catat cepat' });
+
+  const currentMenu = menuItems.find((m) => m.id === activeTab) ?? menuItems[0];
+  const initial = (session.userName || roleConfig.shortLabel || '?').trim().charAt(0).toUpperCase();
+
+  const selectTab = (id: MenuTab) => {
+    setActiveTab(id);
+    setMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const onDrawerTouchStart = (e: React.TouchEvent) => {
+    swipeStartX.current = e.touches[0].clientX;
+  };
+  const onDrawerTouchEnd = (e: React.TouchEvent) => {
+    if (swipeStartX.current === null) return;
+    const dx = e.changedTouches[0].clientX - swipeStartX.current;
+    swipeStartX.current = null;
+    if (dx < -60) setMenuOpen(false); // geser ke kiri = tutup
+  };
 
   return (
     <div className="portal-root" style={themeVars}>
-      {/* Top Bar */}
-      <header className="portal-topbar">
-        <div className="portal-topbar-inner">
-          <div className="portal-brand">
+      {/* ===== HEADER ===== */}
+      <header className="app-header">
+        <div className="app-header-inner">
+          <button
+            type="button"
+            className="icon-btn app-header-menu"
+            aria-label="Buka menu"
+            aria-haspopup="dialog"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen(true)}
+          >
+            <Icon name="menu" />
+          </button>
+
+          {/* Logo + nama (desktop) */}
+          <div className="app-brand">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/icon-192.png"
-              alt="Logo Ini Sanggar"
-              style={{
-                width: 40,
-                height: 40,
-                borderRadius: 11,
-                objectFit: 'cover',
-                flexShrink: 0,
-                border: '1px solid rgba(15, 23, 42, 0.08)',
-              }}
-            />
-            <div className="portal-brand-text">
-              <h1>{roleConfig.label}</h1>
-              <p>
-                {session.userName} • {roleConfig.subtitle}
-              </p>
+            <img src="/icon-192.png" alt="" className="app-brand-logo" />
+            <div className="app-brand-text">
+              <strong>Ini Sanggar</strong>
+              <span>{roleConfig.label}</span>
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            {installPrompt && (
+          {/* Judul halaman (HP) */}
+          <div className="app-header-title">
+            <span className="app-header-eyebrow">{roleConfig.label}</span>
+            <h1>{currentMenu?.label}</h1>
+          </div>
+
+          {/* Menu horizontal (desktop) */}
+          <nav className="app-header-nav" aria-label="Menu utama">
+            {menuItems.map((m) => (
               <button
+                key={m.id}
                 type="button"
-                className="p-btn p-btn-primary"
-                style={{ padding: '8px 12px', fontSize: 13 }}
-                onClick={triggerInstall}
+                className={`app-nav-link ${activeTab === m.id ? 'active' : ''}`}
+                aria-current={activeTab === m.id ? 'page' : undefined}
+                onClick={() => selectTab(m.id)}
               >
-                📲 Install
+                <Icon name={MENU_ICON[m.id]} size={18} />
+                <span>{m.label}</span>
+              </button>
+            ))}
+          </nav>
+
+          <div className="app-header-right">
+            {installPrompt && (
+              <button type="button" className="p-btn p-btn-outline app-install-desktop" onClick={triggerInstall}>
+                <Icon name="download" size={16} />
+                Install
               </button>
             )}
             <button
               type="button"
-              className="p-btn p-btn-outline"
-              style={{ padding: '8px 14px', fontSize: 13 }}
-              onClick={handleLogout}
+              className="app-avatar"
+              aria-label={`Akun ${session.userName}. Buka menu`}
+              onClick={() => setMenuOpen(true)}
             >
-              Keluar / Ganti Akses
+              {initial}
+            </button>
+            <button type="button" className="p-btn p-btn-outline app-logout-desktop" onClick={handleLogout}>
+              <Icon name="logout" size={16} />
+              Keluar
             </button>
           </div>
         </div>
       </header>
 
-      {/* Simple Menu Navigation */}
-      <nav className="portal-menu-bar" aria-label="Menu Utama">
-        <div className="portal-menu-inner">
-          {menuItems.map((m) => (
+      {/* ===== DRAWER MENU (HP) ===== */}
+      <div className={`drawer-root ${menuOpen ? 'open' : ''}`} aria-hidden={!menuOpen}>
+        <div className="drawer-backdrop" onClick={() => setMenuOpen(false)} />
+        <aside
+          className="drawer"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu navigasi"
+          onTouchStart={onDrawerTouchStart}
+          onTouchEnd={onDrawerTouchEnd}
+        >
+          <div className="drawer-head">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/icon-192.png" alt="" className="drawer-logo" />
+            <div className="drawer-user">
+              <strong>{session.userName}</strong>
+              <span>{roleConfig.label}</span>
+            </div>
             <button
-              key={m.id}
+              ref={drawerCloseRef}
               type="button"
-              className={`portal-menu-btn ${activeTab === m.id ? 'active' : ''}`}
-              onClick={() => setActiveTab(m.id)}
+              className="icon-btn"
+              aria-label="Tutup menu"
+              onClick={() => setMenuOpen(false)}
             >
-              <span>{m.icon}</span>
-              <span>{m.label}</span>
+              <Icon name="close" />
             </button>
-          ))}
-        </div>
-      </nav>
+          </div>
 
-      {/* Main Content */}
+          <nav className="drawer-list" aria-label="Menu">
+            {menuItems.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                className={`drawer-item ${activeTab === m.id ? 'active' : ''}`}
+                aria-current={activeTab === m.id ? 'page' : undefined}
+                tabIndex={menuOpen ? 0 : -1}
+                onClick={() => selectTab(m.id)}
+              >
+                <span className="drawer-item-icon">
+                  <Icon name={MENU_ICON[m.id]} />
+                </span>
+                <span className="drawer-item-text">
+                  <strong>{m.label}</strong>
+                  <small>{m.desc}</small>
+                </span>
+              </button>
+            ))}
+          </nav>
+
+          <div className="drawer-foot">
+            {installPrompt && (
+              <button
+                type="button"
+                className="drawer-item"
+                tabIndex={menuOpen ? 0 : -1}
+                onClick={() => {
+                  setMenuOpen(false);
+                  triggerInstall();
+                }}
+              >
+                <span className="drawer-item-icon">
+                  <Icon name="download" />
+                </span>
+                <span className="drawer-item-text">
+                  <strong>Install aplikasi</strong>
+                  <small>Pasang di layar utama HP</small>
+                </span>
+              </button>
+            )}
+            {showIosHint && !installPrompt && (
+              <p className="drawer-hint">
+                Untuk memasang di iPhone: ketuk tombol <b>Bagikan</b> lalu pilih <b>Tambah ke Layar Utama</b>.
+              </p>
+            )}
+            <button
+              type="button"
+              className="drawer-item danger"
+              tabIndex={menuOpen ? 0 : -1}
+              onClick={handleLogout}
+            >
+              <span className="drawer-item-icon">
+                <Icon name="logout" />
+              </span>
+              <span className="drawer-item-text">
+                <strong>Keluar / Ganti akses</strong>
+              </span>
+            </button>
+          </div>
+        </aside>
+      </div>
+
+      {/* ===== KONTEN ===== */}
       <main className="portal-main">
         {activeTab === 'keuangan' && roleConfig.permissions.finance && (
           <FinancePanel
@@ -428,24 +704,6 @@ export default function HomePage() {
           />
         )}
       </main>
-
-      {/* Mobile Bottom Navigation */}
-      <nav className="portal-bottom-nav" aria-label="Navigasi Bawah HP">
-        {menuItems.map((m) => (
-          <button
-            key={m.id}
-            type="button"
-            className={`portal-bottom-btn ${activeTab === m.id ? 'active' : ''}`}
-            onClick={() => {
-              setActiveTab(m.id);
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-          >
-            <span>{m.icon}</span>
-            <span>{m.label}</span>
-          </button>
-        ))}
-      </nav>
     </div>
   );
 }

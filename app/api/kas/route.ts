@@ -1,3 +1,4 @@
+import { authorize } from '@/lib/apiAuth';
 import { NextResponse } from 'next/server';
 import {
   getDaftarAnggota,
@@ -13,6 +14,9 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
+    const auth = authorize(request, 'kas');
+    if (!auth.ok) return auth.response;
+
     const { searchParams } = new URL(request.url);
     const now = new Date();
     const defaultBulan = DAFTAR_BULAN[now.getMonth()];
@@ -44,6 +48,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const auth = authorize(request, 'kas');
+    if (!auth.ok) return auth.response;
+
     const body = await request.json();
     const action = body?.action;
 

@@ -108,8 +108,8 @@ export default function KasPanel({ refreshTrigger = 0 }: { refreshTrigger?: numb
       )}
 
       {/* Filter Bulan & Tahun */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' }}>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+      <div className="p-toolbar">
+        <div className="p-toolbar-filters">
           <select className="p-select" style={{ width: 'auto' }} value={bulan} onChange={(e) => setBulan(e.target.value)}>
             {BULAN_LIST.map((b) => <option key={b} value={b}>{b}</option>)}
           </select>
@@ -143,7 +143,7 @@ export default function KasPanel({ refreshTrigger = 0 }: { refreshTrigger?: numb
       </div>
 
       {/* Two columns: Belum Bayar & Sudah Bayar */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16 }}>
+      <div className="p-grid-cards">
         <div className="p-card">
           <h3 style={{ margin: '0 0 12px', fontSize: 16, color: '#B91C1C' }}>
             Belum Bayar ({st?.belumBayar.length || 0})

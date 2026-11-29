@@ -1,3 +1,4 @@
+import { authorize } from '@/lib/apiAuth';
 import { NextResponse } from 'next/server';
 import { uploadReceiptToDrive } from '@/lib/googleDrive';
 import { parseMultipleDocumentsSurat, SuratFileInput } from '@/lib/gemini';
@@ -8,6 +9,9 @@ export const maxDuration = 60;
 
 export async function POST(request: Request) {
   try {
+    const auth = authorize(request, 'surat');
+    if (!auth.ok) return auth.response;
+
     const formData = await request.formData();
     const files = formData.getAll('files') as File[];
     const singleFile = formData.get('file') as File | null;

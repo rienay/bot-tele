@@ -9,6 +9,8 @@ export async function POST(req: Request) {
     return await webhookCallback(bot, 'std/http', {
       timeoutMilliseconds: 55_000,
       onTimeout: 'return',
+      // Jika TELEGRAM_WEBHOOK_SECRET diisi, hanya permintaan dari Telegram (yang membawa token ini) diterima
+      secretToken: process.env.TELEGRAM_WEBHOOK_SECRET || undefined,
     })(req);
   } catch (error) {
     console.error('Webhook error:', error);

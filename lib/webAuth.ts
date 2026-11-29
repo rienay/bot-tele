@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'crypto';
 export type WebRoleKey = 'bendahara' | 'dkc' | 'cyber' | 'paspanca' | 'ubaloka' | 'unpasa';
 
 export interface RoleTheme {
@@ -176,27 +177,44 @@ export const WEB_ROLES: Record<WebRoleKey, WebRoleConfig> = {
   },
 };
 
+const ENV_CODE_VAR: Record<WebRoleKey, string> = {
+  bendahara: 'WEB_ACCESS_BENDAHARA',
+  dkc: 'WEB_ACCESS_DKC',
+  cyber: 'WEB_ACCESS_CYBER',
+  paspanca: 'WEB_ACCESS_PASPANCA',
+  ubaloka: 'WEB_ACCESS_UBALOKA',
+  unpasa: 'WEB_ACCESS_UNPASA',
+};
+
+/** Daftar kode akses sebuah role (dari env, dipisah koma). Tanpa nilai bawaan. */
+export function getAccessCodes(key: WebRoleKey): string[] {
+  return String(process.env[ENV_CODE_VAR[key]] || '')
+    .split(',')
+    .map((c) => c.trim())
+    .filter(Boolean);
+}
+
+function sha(value: string): Buffer {
+  return createHash('sha256').update(value).digest();
+}
+
 export function resolveRoleByAccessCode(rawCode: string): WebRoleConfig | null {
   const code = String(rawCode || '').trim().toLowerCase();
   if (!code) return null;
 
-  const envMap: Record<WebRoleKey, string[]> = {
-    bendahara: (process.env.WEB_ACCESS_BENDAHARA || 'bendahara').split(','),
-    dkc: (process.env.WEB_ACCESS_DKC || 'dkc').split(','),
-    cyber: (process.env.WEB_ACCESS_CYBER || 'cyber,cyji').split(','),
-    paspanca: (process.env.WEB_ACCESS_PASPANCA || 'paspanca').split(','),
-    ubaloka: (process.env.WEB_ACCESS_UBALOKA || 'ubaloka').split(','),
-    unpasa: (process.env.WEB_ACCESS_UNPASA || 'unpasa').split(','),
-  };
+  const given = sha(code);
+  let found: WebRoleKey | null = null;
 
-  for (const key of Object.keys(envMap) as WebRoleKey[]) {
-    const validCodes = envMap[key].map((c) => c.trim().toLowerCase()).filter(Boolean);
-    if (validCodes.includes(code)) {
-      return WEB_ROLES[key];
+  // Periksa SEMUA kode (tanpa berhenti di yang cocok) dengan perbandingan konstan-waktu
+  for (const key of Object.keys(ENV_CODE_VAR) as WebRoleKey[]) {
+    for (const valid of getAccessCodes(key)) {
+      if (timingSafeEqual(given, sha(valid.toLowerCase())) && !found) {
+        found = key;
+      }
     }
   }
 
-  return null;
+  return found ? WEB_ROLES[found] : null;
 }
 
 export function getRoleConfig(roleKey: string | null | undefined): WebRoleConfig | null {

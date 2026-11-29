@@ -161,8 +161,8 @@ export default function SuratPanel({
       )}
 
       {/* Action Bar */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' }}>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+      <div className="p-toolbar">
+        <div className="p-toolbar-filters">
           <select className="p-select" style={{ width: 'auto', fontWeight: 600 }} value={jenisFilter} onChange={(e) => setJenisFilter(e.target.value)}>
             <option value="Semua">Semua Surat</option>
             <option value="Surat Masuk">Surat Masuk</option>
@@ -173,7 +173,7 @@ export default function SuratPanel({
           </button>
         </div>
 
-        <button type="button" className="p-btn p-btn-primary" onClick={() => setShowAdd(true)}>
+        <button type="button" className="p-btn p-btn-primary p-toolbar-cta" onClick={() => setShowAdd(true)}>
           + Catat / Scan Surat
         </button>
       </div>
@@ -330,6 +330,7 @@ export default function SuratPanel({
       {/* Add Modal */}
       {showAdd && (
         <div
+          className="p-modal-overlay"
           style={{
             position: 'fixed',
             inset: 0,
@@ -343,7 +344,7 @@ export default function SuratPanel({
           onClick={() => !busy && setShowAdd(false)}
         >
           <div
-            className="p-card"
+            className="p-card p-modal"
             style={{ width: '100%', maxWidth: 500, maxHeight: '90dvh', overflowY: 'auto' }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -383,7 +384,7 @@ export default function SuratPanel({
             </div>
 
             <form onSubmit={submitSurat} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div className="p-grid-2">
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600 }}>Jenis Surat</label>
                   <select className="p-select" value={jenis} onChange={(e) => setJenis(e.target.value as any)}>
@@ -404,7 +405,7 @@ export default function SuratPanel({
                 <label style={{ fontSize: 12, fontWeight: 600 }}>Nomor Surat</label>
                 <input className="p-input" value={nomorSurat} onChange={(e) => setNomorSurat(e.target.value)} placeholder="Nomor surat" />
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div className="p-grid-2">
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600 }}>Pengirim</label>
                   <input className="p-input" value={pengirim} onChange={(e) => setPengirim(e.target.value)} placeholder="Asal surat" />
@@ -414,7 +415,7 @@ export default function SuratPanel({
                   <input className="p-input" value={tujuan} onChange={(e) => setTujuan(e.target.value)} placeholder="Tujuan surat" />
                 </div>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div className="p-grid-2">
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600 }}>Kategori</label>
                   <select className="p-select" value={kategori} onChange={(e) => setKategori(e.target.value)}>

@@ -1,3 +1,4 @@
+import { authorize } from '@/lib/apiAuth';
 import { NextResponse } from 'next/server';
 import {
   getAllTransactionsForWeb,
@@ -13,6 +14,9 @@ export const maxDuration = 60;
 
 export async function GET(request: Request) {
   try {
+    const auth = authorize(request, 'finance');
+    if (!auth.ok) return auth.response;
+
     const { searchParams } = new URL(request.url);
     const book = searchParams.get('book') || 'Semua';
     const data = await getAllTransactionsForWeb(book);
@@ -28,6 +32,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const auth = authorize(request, 'finance');
+    if (!auth.ok) return auth.response;
+
     const contentType = request.headers.get('content-type') || '';
 
     if (contentType.includes('multipart/form-data')) {

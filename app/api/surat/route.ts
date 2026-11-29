@@ -1,3 +1,4 @@
+import { authorize } from '@/lib/apiAuth';
 import { NextResponse } from 'next/server';
 import {
   getAllSurat,
@@ -12,6 +13,9 @@ export const maxDuration = 60;
 
 export async function GET(request: Request) {
   try {
+    const auth = authorize(request, 'surat');
+    if (!auth.ok) return auth.response;
+
     const { searchParams } = new URL(request.url);
     const jenisParam = searchParams.get('jenis') || 'Semua';
     const kategoriParam = searchParams.get('kategori') || 'Semua';
@@ -89,6 +93,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const auth = authorize(request, 'surat');
+    if (!auth.ok) return auth.response;
+
     const contentType = request.headers.get('content-type') || '';
     let jenis: JenisSurat = 'Surat Masuk';
     let nomorSurat = '-';

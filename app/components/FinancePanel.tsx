@@ -245,16 +245,8 @@ export default function FinancePanel({
       )}
 
       {/* Action Bar */}
-      <div
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: 10,
-          alignItems: 'center',
-          justifyContent: 'space-between',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+      <div className="p-toolbar">
+        <div className="p-toolbar-filters">
           <select
             className="p-select"
             style={{ width: 'auto', minWidth: 180, fontWeight: 600 }}
@@ -273,7 +265,7 @@ export default function FinancePanel({
           </button>
         </div>
 
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div className="p-toolbar-actions">
           <button
             type="button"
             className="p-btn p-btn-primary"
@@ -476,6 +468,7 @@ export default function FinancePanel({
       {/* Modals */}
       {modal && (
         <div
+          className="p-modal-overlay"
           style={{
             position: 'fixed',
             inset: 0,
@@ -489,7 +482,7 @@ export default function FinancePanel({
           onClick={() => !busy && setModal(null)}
         >
           <div
-            className="p-card"
+            className="p-card p-modal"
             style={{ width: '100%', maxWidth: 460, maxHeight: '90dvh', overflowY: 'auto' }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -511,7 +504,7 @@ export default function FinancePanel({
 
             {modal === 'add' && (
               <form onSubmit={submitAddTx} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div className="p-grid-2">
                   <div>
                     <label style={{ fontSize: 12, fontWeight: 600 }}>Jenis</label>
                     <select className="p-select" value={txType} onChange={(e) => setTxType(e.target.value as any)}>
@@ -526,7 +519,7 @@ export default function FinancePanel({
                     </select>
                   </div>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div className="p-grid-2">
                   <div>
                     <label style={{ fontSize: 12, fontWeight: 600 }}>Nominal (Rp)</label>
                     <input className="p-input" type="number" min="1" required value={txAmount} onChange={(e) => setTxAmount(e.target.value)} placeholder="50000" />

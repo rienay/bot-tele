@@ -263,6 +263,8 @@ export default function ChatBotPanel({
         </button>
         <input
           className="p-input"
+          enterKeyHint="send"
+          autoComplete="off"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder={

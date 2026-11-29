@@ -130,8 +130,8 @@ export default function InventarisPanel({
       )}
 
       {/* Top Action Bar */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' }}>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+      <div className="p-toolbar">
+        <div className="p-toolbar-filters">
           {!unitOnly && (
             <select
               className="p-select"
@@ -159,7 +159,7 @@ export default function InventarisPanel({
           </button>
         </div>
 
-        <button type="button" className="p-btn p-btn-primary" onClick={() => setShowAdd(true)}>
+        <button type="button" className="p-btn p-btn-primary p-toolbar-cta" onClick={() => setShowAdd(true)}>
           + Tambah Barang {unitOnly ? `(${unitOnly})` : ''}
         </button>
       </div>
@@ -323,6 +323,7 @@ export default function InventarisPanel({
       {/* Add Modal */}
       {showAdd && (
         <div
+          className="p-modal-overlay"
           style={{
             position: 'fixed',
             inset: 0,
@@ -336,7 +337,7 @@ export default function InventarisPanel({
           onClick={() => !busy && setShowAdd(false)}
         >
           <div
-            className="p-card"
+            className="p-card p-modal"
             style={{ width: '100%', maxWidth: 460, maxHeight: '90dvh', overflowY: 'auto' }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -356,7 +357,7 @@ export default function InventarisPanel({
                 <label style={{ fontSize: 12, fontWeight: 600 }}>Nama Barang</label>
                 <input className="p-input" required value={namaBarang} onChange={(e) => setNamaBarang(e.target.value)} placeholder="Contoh: Tenda Dome Kapasitas 4" />
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div className="p-grid-2">
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600 }}>Unit</label>
                   {unitOnly ? (
@@ -372,7 +373,7 @@ export default function InventarisPanel({
                   <input className="p-input" required value={jumlah} onChange={(e) => setJumlah(e.target.value)} />
                 </div>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div className="p-grid-2">
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600 }}>Kondisi</label>
                   <select className="p-select" value={kondisi} onChange={(e) => setKondisi(e.target.value)}>

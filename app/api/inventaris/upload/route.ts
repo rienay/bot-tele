@@ -1,3 +1,4 @@
+import { authorize } from '@/lib/apiAuth';
 import { NextResponse } from 'next/server';
 import { uploadReceiptToDrive } from '@/lib/googleDrive';
 import { formatDriveImageUrl } from '@/lib/inventaris';
@@ -7,9 +8,12 @@ export const maxDuration = 60;
 
 export async function POST(request: Request) {
   try {
+    const auth = authorize(request, 'inventaris');
+    if (!auth.ok) return auth.response;
+
     const formData = await request.formData();
     const file = formData.get('file') as File | null;
-    const unit = ((formData.get('unit') as string) || 'DKC').trim();
+    const unit = (auth.config.permissions.unitOnly || (formData.get('unit') as string) || 'DKC').trim();
 
     if (!file) {
       return NextResponse.json(

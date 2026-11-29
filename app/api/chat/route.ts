@@ -1,3 +1,4 @@
+import { authorize } from '@/lib/apiAuth';
 import { NextResponse } from 'next/server';
 import { getRoleConfig } from '@/lib/webAuth';
 import { parseTextMessage, parseReceiptImage, parseDocumentSurat } from '@/lib/gemini';
@@ -31,6 +32,9 @@ function rp(n: number): string {
 
 export async function POST(request: Request) {
   try {
+    const auth = authorize(request, 'any');
+    if (!auth.ok) return auth.response;
+
     const contentType = request.headers.get('content-type') || '';
     let message = '';
     let roleKey = '';
@@ -53,13 +57,9 @@ export async function POST(request: Request) {
       userName = String(body?.userName || 'Pengguna Web').trim();
     }
 
-    const roleConfig = getRoleConfig(roleKey);
-    if (!roleConfig) {
-      return NextResponse.json(
-        { success: false, reply: 'Sesi akses tidak valid. Silakan login ulang.' },
-        { status: 401 }
-      );
-    }
+    // Role & nama diambil dari sesi di server; nilai 'role' kiriman browser diabaikan
+    const roleConfig = auth.config;
+    userName = auth.session.userName;
 
     const lower = message.toLowerCase();
     const { permissions } = roleConfig;

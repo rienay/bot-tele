@@ -1,3 +1,4 @@
+import { authorize } from '@/lib/apiAuth';
 import { NextResponse } from 'next/server';
 import {
   getAllInventaris,
@@ -13,8 +14,13 @@ export const maxDuration = 60;
 
 export async function GET(request: Request) {
   try {
+    const auth = authorize(request, 'inventaris');
+    if (!auth.ok) return auth.response;
+
     const { searchParams } = new URL(request.url);
-    const unitParam = searchParams.get('unit') || 'Semua';
+    const scopedUnit = auth.config.permissions.unitOnly;
+    // Role unit hanya boleh melihat unitnya sendiri, apa pun yang dikirim dari browser
+    const unitParam = scopedUnit || searchParams.get('unit') || 'Semua';
     const kondisiParam = searchParams.get('kondisi') || 'Semua';
     const searchParam = searchParams.get('search')?.trim().toLowerCase() || '';
 
@@ -52,11 +58,31 @@ export async function GET(request: Request) {
       });
     }
 
+    let responseStats = stats;
+    if (scopedUnit) {
+      const normUnit = normalisasiUnit(scopedUnit);
+      const unitItems = allItems.filter((it) => it.unit === normUnit);
+      const byKondisi: Record<string, number> = {};
+      for (const k of Object.keys(stats.byKondisi)) byKondisi[k] = 0;
+      let totalQuantity = 0;
+      for (const it of unitItems) {
+        totalQuantity += parseInt(String(it.jumlah).replace(/[^0-9]/g, ''), 10) || 1;
+        if (it.kondisi in byKondisi) byKondisi[it.kondisi] += 1;
+      }
+      responseStats = {
+        ...stats,
+        totalItems: unitItems.length,
+        totalQuantity,
+        byUnit: stats.byUnit[normUnit] ? { [normUnit]: stats.byUnit[normUnit] } : {},
+        byKondisi: byKondisi as typeof stats.byKondisi,
+      };
+    }
+
     return NextResponse.json({
       success: true,
       data: {
         items: filtered,
-        stats,
+        stats: responseStats,
         units: DAFTAR_UNIT,
         totalFiltered: filtered.length,
       },
@@ -72,6 +98,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const auth = authorize(request, 'inventaris');
+    if (!auth.ok) return auth.response;
+
     const contentType = request.headers.get('content-type') || '';
     let namaBarang = '';
     let unit = 'DKC';
@@ -116,6 +145,9 @@ export async function POST(request: Request) {
       foto = body.foto || '';
       keterangan = body.keterangan || '-';
     }
+
+    // Role unit hanya boleh mencatat barang untuk unitnya sendiri
+    if (auth.config.permissions.unitOnly) unit = auth.config.permissions.unitOnly;
 
     if (!namaBarang || !String(namaBarang).trim()) {
       return NextResponse.json(

@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: 'Aplikasi web terpadu keuangan, inventaris, persuratan, dan asisten chat bot sesuai akses bagian.',
     start_url: '/',
     display: 'standalone',
-    background_color: '#F8FAFC',
-    theme_color: '#1D4ED8',
+    background_color: '#FFFFFF',
+    theme_color: '#FFFFFF',
     lang: 'id',
     icons: [
       { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },

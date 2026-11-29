@@ -1,3 +1,4 @@
+import { getAccessCodes } from './webAuth';
 import { Bot, InputFile, InlineKeyboard } from 'grammy';
 import dns from 'dns';
 import { google } from 'googleapis';
@@ -1150,12 +1151,12 @@ bot.command(['kodeakses', 'aksesweb'], async (ctx) => {
   const adminId = getAdminTelegramId();
   const isAdmin = senderId === adminId;
 
-  const codeBendahara = (process.env.WEB_ACCESS_BENDAHARA || 'bendahara').split(',')[0].trim();
-  const codeDkc = (process.env.WEB_ACCESS_DKC || 'dkc').split(',')[0].trim();
-  const codeCyber = (process.env.WEB_ACCESS_CYBER || 'cyber').split(',')[0].trim();
-  const codePaspanca = (process.env.WEB_ACCESS_PASPANCA || 'paspanca').split(',')[0].trim();
-  const codeUbaloka = (process.env.WEB_ACCESS_UBALOKA || 'ubaloka').split(',')[0].trim();
-  const codeUnpasa = (process.env.WEB_ACCESS_UNPASA || 'unpasa').split(',')[0].trim();
+  const codeBendahara = getAccessCodes('bendahara')[0] || '(belum diatur)';
+  const codeDkc = getAccessCodes('dkc')[0] || '(belum diatur)';
+  const codeCyber = getAccessCodes('cyber')[0] || '(belum diatur)';
+  const codePaspanca = getAccessCodes('paspanca')[0] || '(belum diatur)';
+  const codeUbaloka = getAccessCodes('ubaloka')[0] || '(belum diatur)';
+  const codeUnpasa = getAccessCodes('unpasa')[0] || '(belum diatur)';
 
   const lines: string[] = [
     `🔐 *Kode Akses Web Ini Sanggar*`,
