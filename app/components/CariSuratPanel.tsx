@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 
 interface SearchResultItem {
   id: string;
@@ -25,12 +25,14 @@ export default function CariSuratPanel() {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResultItem[]>([]);
   const [loading, setLoading] = useState(false);
-  const [searchedQuery, setSearchedQuery] = useState('semua');
+  const [hasSearched, setHasSearched] = useState(false);
+  const [searchedQuery, setSearchedQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   const runSearch = useCallback(async (q: string) => {
     const clean = q.trim() || 'semua';
     setLoading(true);
+    setHasSearched(true);
     setError(null);
     setSearchedQuery(clean);
     try {
@@ -44,10 +46,6 @@ export default function CariSuratPanel() {
       setLoading(false);
     }
   }, []);
-
-  useEffect(() => {
-    runSearch('semua');
-  }, [runSearch]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -94,18 +92,20 @@ export default function CariSuratPanel() {
       )}
 
       {/* Results Header */}
-      <div style={{ fontSize: 13, fontWeight: 700, color: '#475569' }}>
-        {loading
-          ? `Mencari "${searchedQuery}" di Arsip & Google Drive...`
-          : `Ditemukan ${results.length} hasil untuk "${searchedQuery}"`}
-      </div>
+      {hasSearched && (
+        <div style={{ fontSize: 13, fontWeight: 700, color: '#475569' }}>
+          {loading
+            ? `Mencari "${searchedQuery}" di Arsip & Google Drive...`
+            : `Ditemukan ${results.length} hasil untuk "${searchedQuery}"`}
+        </div>
+      )}
 
       {/* Results List */}
-      {!loading && results.length === 0 ? (
+      {hasSearched && !loading && results.length === 0 ? (
         <div className="p-card" style={{ textAlign: 'center', color: '#64748B', padding: 28, fontSize: 14 }}>
           Tidak ada surat atau berkas Drive yang cocok dengan &ldquo;{searchedQuery}&rdquo;.
         </div>
-      ) : (
+      ) : hasSearched ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {results.map((item) => {
             const firstLink = item.berkas ? item.berkas.split('\n')[0].trim() : '';
@@ -160,7 +160,7 @@ export default function CariSuratPanel() {
             );
           })}
         </div>
-      )}
+      ) : null}
     </div>
   );
 }
