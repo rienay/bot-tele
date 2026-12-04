@@ -29,6 +29,7 @@ export default function InventarisPanel({
   const [loading, setLoading] = useState(true);
   const [unitFilter, setUnitFilter] = useState<string>(unitOnly || 'Semua');
   const [kondisiFilter, setKondisiFilter] = useState('Semua');
+  const [tahunFilter, setTahunFilter] = useState('Semua');
   const [search, setSearch] = useState('');
   const [showAdd, setShowAdd] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -76,17 +77,30 @@ export default function InventarisPanel({
     loadData();
   }, [loadData, refreshTrigger]);
 
+  const availableYears = useMemo(() => {
+    const years = new Set<string>([String(new Date().getFullYear())]);
+    items.forEach((it) => {
+      const y = String(it.tahun || '').trim();
+      if (/^\d{4}$/.test(y)) years.add(y);
+    });
+    return Array.from(years).sort((a, b) => b.localeCompare(a));
+  }, [items]);
+
   const filtered = useMemo(() => {
-    if (!search.trim()) return items;
-    const q = search.toLowerCase();
-    return items.filter(
-      (it) =>
+    return items.filter((it) => {
+      if (tahunFilter !== 'Semua' && String(it.tahun || '').trim() !== tahunFilter) {
+        return false;
+      }
+      if (!search.trim()) return true;
+      const q = search.toLowerCase();
+      return (
         it.namaBarang.toLowerCase().includes(q) ||
         it.kodeBarang.toLowerCase().includes(q) ||
         it.unit.toLowerCase().includes(q) ||
         it.keterangan.toLowerCase().includes(q)
-    );
-  }, [items, search]);
+      );
+    });
+  }, [items, tahunFilter, search]);
 
   const stats = useMemo(() => {
     let baik = 0;
@@ -232,6 +246,14 @@ export default function InventarisPanel({
           >
             <option value="Semua">Semua Kondisi</option>
             {KONDISI_LIST.map((k) => <option key={k} value={k}>{k}</option>)}
+          </select>
+          <select
+            className="p-select"
+            value={tahunFilter}
+            onChange={(e) => setTahunFilter(e.target.value)}
+          >
+            <option value="Semua">Semua Tahun</option>
+            {availableYears.map((y) => <option key={y} value={y}>Tahun {y}</option>)}
           </select>
         </div>
       </div>

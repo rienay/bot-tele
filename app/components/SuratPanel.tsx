@@ -33,6 +33,7 @@ export default function SuratPanel({
   const [stats, setStats] = useState({ totalSurat: 0, totalMasuk: 0, totalKeluar: 0, totalPenting: 0 });
   const [loading, setLoading] = useState(true);
   const [jenisFilter, setJenisFilter] = useState(isFixedMode ? mode : 'Semua');
+  const [tahunFilter, setTahunFilter] = useState('Semua');
   const [search, setSearch] = useState('');
   const [showAdd, setShowAdd] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -74,17 +75,36 @@ export default function SuratPanel({
     loadData();
   }, [loadData, refreshTrigger]);
 
+  const availableYears = useMemo(() => {
+    const years = new Set<string>([String(new Date().getFullYear())]);
+    items.forEach((it) => {
+      const m = String(it.tanggalSurat || '').match(/^(\d{4})/);
+      if (m) years.add(m[1]);
+    });
+    return Array.from(years).sort((a, b) => b.localeCompare(a));
+  }, [items]);
+
   const filtered = useMemo(() => {
-    if (!search.trim()) return items;
-    const q = search.toLowerCase();
-    return items.filter(
-      (it) =>
+    return items.filter((it) => {
+      if (tahunFilter !== 'Semua' && !String(it.tanggalSurat || '').startsWith(tahunFilter)) {
+        return false;
+      }
+      if (!search.trim()) return true;
+      const q = search.toLowerCase();
+      return (
         it.perihal.toLowerCase().includes(q) ||
         it.nomorSurat.toLowerCase().includes(q) ||
         it.pengirim.toLowerCase().includes(q) ||
         it.kodeArsip.toLowerCase().includes(q)
-    );
-  }, [items, search]);
+      );
+    });
+  }, [items, tahunFilter, search]);
+
+  const latestNomor = useMemo(() => {
+    const first = filtered[0];
+    if (!first) return '-';
+    return first.nomorSurat && first.nomorSurat !== '-' ? first.nomorSurat : first.kodeArsip;
+  }, [filtered]);
 
   const handleScanFile = async (file: File) => {
     setScanning(true);
@@ -222,8 +242,15 @@ export default function SuratPanel({
           <div className="p-stat-value">{stats.totalMasuk} / {stats.totalKeluar}</div>
         </div>
         <div className="p-stat-card">
-          <div className="p-stat-label" style={{ color: '#B91C1C' }}>Penting</div>
-          <div className="p-stat-value" style={{ color: '#B91C1C' }}>{stats.totalPenting}</div>
+          <div className="p-stat-label">
+            No. Terakhir {mode === 'Nota Dinas' ? 'Nota Dinas' : mode === 'SPPD' ? 'SPPD' : 'Surat'}
+          </div>
+          <div
+            className="p-stat-value"
+            style={{ fontSize: 'clamp(13px, 3.4vw, 18px)', wordBreak: 'break-word', lineHeight: 1.25 }}
+          >
+            {latestNomor}
+          </div>
         </div>
       </div>
 
@@ -235,15 +262,23 @@ export default function SuratPanel({
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        {!isFixedMode && (
-          <select className="p-select" style={{ fontWeight: 600 }} value={jenisFilter} onChange={(e) => setJenisFilter(e.target.value)}>
-            <option value="Semua">Semua Jenis Surat</option>
-            <option value="Surat Masuk">Surat Masuk</option>
-            <option value="Surat Keluar">Surat Keluar</option>
-            <option value="SPPD">SPPD</option>
-            <option value="Nota Dinas">Nota Dinas</option>
+        <div className={isFixedMode ? undefined : 'p-grid-2'}>
+          {!isFixedMode && (
+            <select className="p-select" style={{ fontWeight: 600 }} value={jenisFilter} onChange={(e) => setJenisFilter(e.target.value)}>
+              <option value="Semua">Semua Jenis Surat</option>
+              <option value="Surat Masuk">Surat Masuk</option>
+              <option value="Surat Keluar">Surat Keluar</option>
+              <option value="SPPD">SPPD</option>
+              <option value="Nota Dinas">Nota Dinas</option>
+            </select>
+          )}
+          <select className="p-select" style={{ fontWeight: 600 }} value={tahunFilter} onChange={(e) => setTahunFilter(e.target.value)}>
+            <option value="Semua">Semua Tahun</option>
+            {availableYears.map((y) => (
+              <option key={y} value={y}>Tahun {y}</option>
+            ))}
           </select>
-        )}
+        </div>
       </div>
 
       {/* Table (Desktop) */}

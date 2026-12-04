@@ -43,6 +43,7 @@ export default function FinancePanel({
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | 'Pemasukan' | 'Pengeluaran'>('all');
   const [monthFilter, setMonthFilter] = useState('all');
+  const [yearFilter, setYearFilter] = useState('all');
   const [modal, setModal] = useState<'add' | 'scan' | 'book' | 'transfer' | null>(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
@@ -74,10 +75,20 @@ export default function FinancePanel({
     [data?.books]
   );
 
+  const availableYears = useMemo(() => {
+    const years = new Set<string>([String(new Date().getFullYear())]);
+    (data?.transactions || []).forEach((tx) => {
+      const m = String(tx.date || '').match(/^(\d{4})/);
+      if (m) years.add(m[1]);
+    });
+    return Array.from(years).sort((a, b) => b.localeCompare(a));
+  }, [data?.transactions]);
+
   const filtered = useMemo(() => {
     if (!data?.transactions) return [];
     return data.transactions.filter((tx) => {
       if (typeFilter !== 'all' && tx.type !== typeFilter) return false;
+      if (yearFilter !== 'all' && !String(tx.date || '').startsWith(yearFilter)) return false;
       if (monthFilter !== 'all') {
         const m = tx.date?.slice(5, 7);
         if (m !== monthFilter) return false;
@@ -93,7 +104,7 @@ export default function FinancePanel({
       }
       return true;
     });
-  }, [data?.transactions, typeFilter, monthFilter, search]);
+  }, [data?.transactions, typeFilter, yearFilter, monthFilter, search]);
 
   const summary = useMemo(() => {
     let masuk = 0;
@@ -346,6 +357,16 @@ export default function FinancePanel({
               ['09', 'September'], ['10', 'Oktober'], ['11', 'November'], ['12', 'Desember'],
             ].map(([val, lbl]) => (
               <option key={val} value={val}>{lbl}</option>
+            ))}
+          </select>
+          <select
+            className="p-select"
+            value={yearFilter}
+            onChange={(e) => setYearFilter(e.target.value)}
+          >
+            <option value="all">Semua Tahun</option>
+            {availableYears.map((y) => (
+              <option key={y} value={y}>Tahun {y}</option>
             ))}
           </select>
         </div>
