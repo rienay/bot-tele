@@ -113,13 +113,16 @@ export default function KasPanel({ refreshTrigger = 0 }: { refreshTrigger?: numb
           <select className="p-select" style={{ width: 'auto' }} value={bulan} onChange={(e) => setBulan(e.target.value)}>
             {BULAN_LIST.map((b) => <option key={b} value={b}>{b}</option>)}
           </select>
-          <input
-            className="p-input"
-            type="number"
-            style={{ width: 100 }}
+          <select
+            className="p-select"
+            style={{ width: 'auto', fontWeight: 600 }}
             value={tahun}
             onChange={(e) => setTahun(Number(e.target.value) || now.getFullYear())}
-          />
+          >
+            {[now.getFullYear() + 1, now.getFullYear(), now.getFullYear() - 1, now.getFullYear() - 2, now.getFullYear() - 3].map((y) => (
+              <option key={y} value={y}>Tahun {y}</option>
+            ))}
+          </select>
           <button type="button" className="p-btn p-btn-outline" onClick={loadKas} disabled={loading}>
             {loading ? 'Memuat...' : '↻ Segarkan'}
           </button>
