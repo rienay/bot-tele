@@ -636,3 +636,152 @@ export async function cekStatusKasAnggota(
     targetTahun: 12 * NOMINAL_IURAN_DEFAULT,
   };
 }
+
+export interface KasMatrixRow {
+  nama: string;
+  jabatan: string;
+  bulanLunas: Record<string, boolean>;
+  totalBayar: number;
+  targetTahunan: number;
+  kurang: number;
+}
+
+/**
+ * Mengambil matriks checklist kas 12 bulan untuk seluruh anggota aktif pada tahun tertentu
+ */
+export async function getKasTahunanMatrix(
+  tahun: number = new Date().getFullYear()
+): Promise<{
+  tahun: number;
+  rows: KasMatrixRow[];
+  totalTerkumpul: number;
+  totalTunggakan: number;
+  lunasSemuaCount: number;
+}> {
+  await ensureAnggotaSheets();
+  const daftarAktif = await getDaftarAnggota(true);
+
+  const auth = getGoogleAuth();
+  const sheets = google.sheets({ version: 'v4', auth });
+  const spreadsheetId = getSpreadsheetId();
+
+  const resKas = await sheets.spreadsheets.values.get({
+    spreadsheetId,
+    range: `'${SHEET_KAS_ANGGOTA}'!A2:E`,
+  });
+
+  const kasRows = resKas.data.values || [];
+  const paidMap = new Map<string, { months: Set<string>; total: number }>();
+
+  for (const row of kasRows) {
+    const rNama = row[0] ? String(row[0]).trim().toLowerCase() : '';
+    const rBulan = row[1] ? String(row[1]).trim() : '';
+    const rTahun = row[2] ? parseInt(String(row[2]).trim(), 10) : 0;
+    const rNominal = row[3]
+      ? parseFloat(String(row[3]).replace(/[^0-9.]/g, '')) || NOMINAL_IURAN_DEFAULT
+      : NOMINAL_IURAN_DEFAULT;
+
+    if (!rNama || rTahun !== tahun) continue;
+    const bNormal = normalisasiBulan(rBulan);
+    if (!bNormal) continue;
+
+    if (!paidMap.has(rNama)) {
+      paidMap.set(rNama, { months: new Set(), total: 0 });
+    }
+    const entry = paidMap.get(rNama)!;
+    if (!entry.months.has(bNormal)) {
+      entry.months.add(bNormal);
+      entry.total += rNominal;
+    }
+  }
+
+  const targetTahunan = 12 * NOMINAL_IURAN_DEFAULT;
+  let totalTerkumpul = 0;
+  let totalTunggakan = 0;
+  let lunasSemuaCount = 0;
+
+  const rows: KasMatrixRow[] = daftarAktif.map((a) => {
+    const entry = paidMap.get(a.nama.toLowerCase());
+    const bulanLunas: Record<string, boolean> = {};
+    for (const b of DAFTAR_BULAN) {
+      bulanLunas[b] = entry ? entry.months.has(b) : false;
+    }
+    const totalBayar = entry ? entry.total : 0;
+    const kurang = Math.max(0, targetTahunan - totalBayar);
+    totalTerkumpul += totalBayar;
+    totalTunggakan += kurang;
+    if (kurang === 0) lunasSemuaCount++;
+
+    return {
+      nama: a.nama,
+      jabatan: a.jabatan,
+      bulanLunas,
+      totalBayar,
+      targetTahunan,
+      kurang,
+    };
+  });
+
+  return {
+    tahun,
+    rows,
+    totalTerkumpul,
+    totalTunggakan,
+    lunasSemuaCount,
+  };
+}
+
+/**
+ * Membatalkan/menghapus catatan pembayaran kas anggota untuk bulan & tahun tertentu
+ */
+export async function batalPembayaranKas(
+  namaQuery: string,
+  bulanQuery: string,
+  tahun: number = new Date().getFullYear()
+): Promise<{ success: boolean; message: string }> {
+  await ensureAnggotaSheets();
+  const bulan = normalisasiBulan(bulanQuery);
+  if (!bulan) {
+    return { success: false, message: `Nama bulan "${bulanQuery}" tidak valid.` };
+  }
+
+  const auth = getGoogleAuth();
+  const sheets = google.sheets({ version: 'v4', auth });
+  const spreadsheetId = getSpreadsheetId();
+
+  const resKas = await sheets.spreadsheets.values.get({
+    spreadsheetId,
+    range: `'${SHEET_KAS_ANGGOTA}'!A2:E`,
+  });
+
+  const kasRows = resKas.data.values || [];
+  const qNama = namaQuery.trim().toLowerCase();
+  let targetRowIndex = -1;
+
+  for (let i = 0; i < kasRows.length; i++) {
+    const row = kasRows[i];
+    const rNama = row[0] ? String(row[0]).trim().toLowerCase() : '';
+    const rBulan = row[1] ? String(row[1]).trim().toLowerCase() : '';
+    const rTahun = row[2] ? parseInt(String(row[2]).trim(), 10) : 0;
+
+    if (rNama === qNama && rBulan === bulan.toLowerCase() && rTahun === tahun) {
+      targetRowIndex = i + 2;
+      break;
+    }
+  }
+
+  if (targetRowIndex < 0) {
+    return { success: false, message: 'Data pembayaran kas tidak ditemukan.' };
+  }
+
+  // Kosongkan baris tersebut di sheet Kas_Anggota
+  await sheets.spreadsheets.values.clear({
+    spreadsheetId,
+    range: `'${SHEET_KAS_ANGGOTA}'!A${targetRowIndex}:G${targetRowIndex}`,
+  });
+
+  return {
+    success: true,
+    message: `Pembayaran kas ${namaQuery} bulan ${bulan} ${tahun} dibatalkan.`,
+  };
+}

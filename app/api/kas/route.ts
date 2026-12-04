@@ -5,7 +5,9 @@ import {
   tambahAnggota,
   ubahStatusAnggota,
   catatPembayaranKas,
+  batalPembayaranKas,
   cekStatusKasBulan,
+  getKasTahunanMatrix,
   DAFTAR_BULAN,
   NOMINAL_IURAN_DEFAULT,
 } from '@/lib/kasAnggota';
@@ -23,9 +25,10 @@ export async function GET(request: Request) {
     const bulan = searchParams.get('bulan') || defaultBulan;
     const tahun = parseInt(searchParams.get('tahun') || String(now.getFullYear()), 10) || now.getFullYear();
 
-    const [anggota, statusBulan] = await Promise.all([
+    const [anggota, statusBulan, matrix] = await Promise.all([
       getDaftarAnggota(false),
       cekStatusKasBulan(bulan, tahun),
+      getKasTahunanMatrix(tahun),
     ]);
 
     return NextResponse.json({
@@ -33,6 +36,7 @@ export async function GET(request: Request) {
       data: {
         anggota,
         statusBulan,
+        matrix,
         nominalDefault: NOMINAL_IURAN_DEFAULT,
         daftarBulan: DAFTAR_BULAN,
       },
@@ -69,6 +73,20 @@ export async function POST(request: Request) {
       }
 
       const res = await catatPembayaranKas(nama, bulan, tahun, nominal, keterangan);
+      return NextResponse.json(res, { status: res.success ? 200 : 400 });
+    }
+
+    if (action === 'batal_bayar') {
+      const nama = String(body?.nama || '').trim();
+      const bulan = String(body?.bulan || '').trim();
+      const tahun = Number(body?.tahun || new Date().getFullYear());
+      if (!nama || !bulan) {
+        return NextResponse.json(
+          { success: false, error: 'Nama anggota dan bulan wajib diisi.' },
+          { status: 400 }
+        );
+      }
+      const res = await batalPembayaranKas(nama, bulan, tahun);
       return NextResponse.json(res, { status: res.success ? 200 : 400 });
     }
 

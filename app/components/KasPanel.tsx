@@ -2,22 +2,39 @@
 
 import { useState, useEffect, useCallback } from 'react';
 
-interface KasData {
-  anggota: { nama: string; jabatan: string; tahunMasuk: string; status: string }[];
-  statusBulan: {
-    bulan: string;
-    tahun: number;
-    sudahBayar: { nama: string; jabatan: string; bayar: number; tgl: string }[];
-    belumBayar: { nama: string; jabatan: string; kurang: number }[];
-    totalTerkumpul: number;
-  };
-  nominalDefault: number;
-  daftarBulan: string[];
+interface KasMatrixRow {
+  nama: string;
+  jabatan: string;
+  bulanLunas: Record<string, boolean>;
+  totalBayar: number;
+  targetTahunan: number;
+  kurang: number;
 }
 
-const BULAN_LIST = [
-  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+interface KasData {
+  matrix: {
+    tahun: number;
+    rows: KasMatrixRow[];
+    totalTerkumpul: number;
+    totalTunggakan: number;
+    lunasSemuaCount: number;
+  };
+  nominalDefault: number;
+}
+
+const BULAN_SHORT: { full: string; short: string }[] = [
+  { full: 'Januari', short: 'Jan' },
+  { full: 'Februari', short: 'Feb' },
+  { full: 'Maret', short: 'Mar' },
+  { full: 'April', short: 'Apr' },
+  { full: 'Mei', short: 'Mei' },
+  { full: 'Juni', short: 'Jun' },
+  { full: 'Juli', short: 'Jul' },
+  { full: 'Agustus', short: 'Agu' },
+  { full: 'September', short: 'Sep' },
+  { full: 'Oktober', short: 'Okt' },
+  { full: 'November', short: 'Nov' },
+  { full: 'Desember', short: 'Des' },
 ];
 
 export default function KasPanel({
@@ -28,11 +45,10 @@ export default function KasPanel({
   refreshTrigger?: number;
 }) {
   const now = new Date();
-  const [bulan, setBulan] = useState(BULAN_LIST[now.getMonth()]);
   const [tahun, setTahun] = useState(now.getFullYear());
   const [data, setData] = useState<KasData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [busyNama, setBusyNama] = useState<string | null>(null);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
   const [newNama, setNewNama] = useState('');
   const [newJabatan, setNewJabatan] = useState('Anggota');
   const [msg, setMsg] = useState<string | null>(null);
@@ -40,7 +56,7 @@ export default function KasPanel({
   const loadKas = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/kas?bulan=${encodeURIComponent(bulan)}&tahun=${tahun}`);
+      const res = await fetch(`/api/kas?tahun=${tahun}`);
       const json = await res.json();
       if (json.success) setData(json.data);
     } catch (e) {
@@ -48,21 +64,23 @@ export default function KasPanel({
     } finally {
       setLoading(false);
     }
-  }, [bulan, tahun]);
+  }, [tahun]);
 
   useEffect(() => {
     loadKas();
   }, [loadKas, refreshTrigger]);
 
-  const bayarKas = async (nama: string) => {
-    setBusyNama(nama);
+  const toggleBulan = async (nama: string, bulan: string, currentlyPaid: boolean) => {
+    if (readOnly) return;
+    const key = `${nama}::${bulan}`;
+    setBusyKey(key);
     setMsg(null);
     try {
       const res = await fetch('/api/kas', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'bayar',
+          action: currentlyPaid ? 'batal_bayar' : 'bayar',
           nama,
           bulan,
           tahun,
@@ -71,25 +89,28 @@ export default function KasPanel({
       });
       const json = await res.json();
       if (!json.success) throw new Error(json.message || json.error);
-      setMsg(`✅ Kas ${nama} bulan ${bulan} ${tahun} berhasil dicatat lunas.`);
       await loadKas();
     } catch (err: any) {
-      setMsg(`❌ ${err?.message || 'Gagal mencatat pembayaran'}`);
+      setMsg(`❌ ${err?.message || 'Gagal memperbarui kas'}`);
     } finally {
-      setBusyNama(null);
+      setBusyKey(null);
     }
   };
 
   const tambahAnggota = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newNama.trim()) return;
-    setBusyNama('__add__');
+    if (readOnly || !newNama.trim()) return;
+    setBusyKey('__add__');
     setMsg(null);
     try {
       const res = await fetch('/api/kas', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'tambah_anggota', nama: newNama.trim(), jabatan: newJabatan.trim() }),
+        body: JSON.stringify({
+          action: 'tambah_anggota',
+          nama: newNama.trim(),
+          jabatan: newJabatan.trim(),
+        }),
       });
       const json = await res.json();
       if (!json.success) throw new Error(json.error);
@@ -99,144 +120,197 @@ export default function KasPanel({
     } catch (err: any) {
       setMsg(`❌ ${err?.message || 'Gagal menambah anggota'}`);
     } finally {
-      setBusyNama(null);
+      setBusyKey(null);
     }
   };
 
-  const st = data?.statusBulan;
+  const mx = data?.matrix;
+  const rows = mx?.rows || [];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       {msg && (
-        <div className="p-card" style={{ padding: '12px 16px', fontSize: 14, fontWeight: 600 }}>
+        <div className="p-card" style={{ padding: '10px 14px', fontSize: 13, fontWeight: 600 }}>
           {msg}
         </div>
       )}
 
-      {/* Filter Bulan & Tahun */}
-      <div className="p-toolbar">
-        <div className="p-toolbar-filters">
-          <select className="p-select" style={{ width: 'auto' }} value={bulan} onChange={(e) => setBulan(e.target.value)}>
-            {BULAN_LIST.map((b) => <option key={b} value={b}>{b}</option>)}
-          </select>
+      {/* Compact Stats */}
+      <div className="p-grid-stats compact-3" style={{ marginBottom: 0 }}>
+        <div className="p-stat-card highlight">
+          <div className="p-stat-label">Terkumpul ({tahun})</div>
+          <div className="p-stat-value" style={{ fontSize: 'clamp(14px, 3.6vw, 22px)' }}>
+            Rp{(mx?.totalTerkumpul || 0).toLocaleString('id-ID')}
+          </div>
+        </div>
+        <div className="p-stat-card">
+          <div className="p-stat-label" style={{ color: '#B91C1C' }}>Total Kurang</div>
+          <div className="p-stat-value" style={{ color: '#B91C1C', fontSize: 'clamp(14px, 3.6vw, 22px)' }}>
+            Rp{(mx?.totalTunggakan || 0).toLocaleString('id-ID')}
+          </div>
+        </div>
+        <div className="p-stat-card">
+          <div className="p-stat-label" style={{ color: '#047857' }}>Lunas 12 Bln</div>
+          <div className="p-stat-value" style={{ color: '#047857' }}>
+            {mx?.lunasSemuaCount || 0} / {rows.length}
+          </div>
+        </div>
+      </div>
+
+      {/* Filter Tahun & Segarkan */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <select
             className="p-select"
             style={{ width: 'auto', fontWeight: 600 }}
             value={tahun}
             onChange={(e) => setTahun(Number(e.target.value) || now.getFullYear())}
           >
-            {[now.getFullYear() + 1, now.getFullYear(), now.getFullYear() - 1, now.getFullYear() - 2, now.getFullYear() - 3].map((y) => (
-              <option key={y} value={y}>Tahun {y}</option>
+            {[
+              now.getFullYear() + 1,
+              now.getFullYear(),
+              now.getFullYear() - 1,
+              now.getFullYear() - 2,
+              now.getFullYear() - 3,
+            ].map((y) => (
+              <option key={y} value={y}>
+                Tahun {y}
+              </option>
             ))}
           </select>
-          <button type="button" className="p-btn p-btn-outline" onClick={loadKas} disabled={loading}>
-            {loading ? 'Memuat...' : '↻ Segarkan'}
+          <button
+            type="button"
+            className="p-btn p-btn-outline"
+            style={{ padding: '0 12px' }}
+            onClick={loadKas}
+            disabled={loading}
+            aria-label="Segarkan kas"
+          >
+            {loading ? '…' : '↻'}
           </button>
         </div>
+
+        <span style={{ fontSize: 12, color: '#64748B', fontWeight: 600 }}>
+          {readOnly ? 'Mode lihat saja (CRUD khusus Bendahara)' : 'Centang bulan untuk mencatat lunas (Rp10rb/bln)'}
+        </span>
       </div>
 
-      {/* Stats */}
-      <div className="p-grid-stats" style={{ marginBottom: 0 }}>
-        <div className="p-stat-card highlight">
-          <div className="p-stat-label">Terkumpul ({bulan} {tahun})</div>
-          <div className="p-stat-value">Rp{(st?.totalTerkumpul || 0).toLocaleString('id-ID')}</div>
-        </div>
-        <div className="p-stat-card">
-          <div className="p-stat-label" style={{ color: '#047857' }}>Sudah Bayar</div>
-          <div className="p-stat-value" style={{ color: '#047857' }}>{st?.sudahBayar.length || 0} orang</div>
-        </div>
-        <div className="p-stat-card">
-          <div className="p-stat-label" style={{ color: '#B91C1C' }}>Belum Bayar</div>
-          <div className="p-stat-value" style={{ color: '#B91C1C' }}>{st?.belumBayar.length || 0} orang</div>
-        </div>
-      </div>
-
-      {/* Two columns: Belum Bayar & Sudah Bayar */}
-      <div className="p-grid-cards">
-        <div className="p-card">
-          <h3 style={{ margin: '0 0 12px', fontSize: 16, color: '#B91C1C' }}>
-            Belum Bayar ({st?.belumBayar.length || 0})
-          </h3>
-          {loading && !data ? (
-            <p style={{ color: '#64748B', fontSize: 14 }}>Memuat...</p>
-          ) : (st?.belumBayar.length || 0) === 0 ? (
-            <p style={{ color: '#047857', fontSize: 14, fontWeight: 600 }}>Semua anggota sudah lunas!</p>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {st?.belumBayar.map((item) => (
-                <div
-                  key={item.nama}
+      {/* Tabel Checklist 12 Bulan */}
+      <div className="p-card" style={{ padding: 0, overflow: 'hidden' }}>
+        <div className="p-table-wrap">
+          <table className="p-table" style={{ fontSize: 13 }}>
+            <thead>
+              <tr>
+                <th style={{ width: 38, textAlign: 'center', padding: '10px 6px' }}>No</th>
+                <th
                   style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '10px 12px',
-                    borderRadius: 10,
-                    background: '#FEF2F2',
-                    border: '1px solid #FECACA',
+                    minWidth: 130,
+                    position: 'sticky',
+                    left: 0,
+                    background: '#F8FAFC',
+                    zIndex: 2,
+                    borderRight: '1px solid #E2E8F0',
                   }}
                 >
-                  <div>
-                    <div style={{ fontWeight: 700, fontSize: 14 }}>{item.nama}</div>
-                    <div style={{ fontSize: 12, color: '#64748B' }}>{item.jabatan}</div>
-                  </div>
-                  {readOnly ? (
-                    <span className="p-badge" style={{ background: '#FEE2E2', color: '#991B1B' }}>
-                      Belum Bayar
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      className="p-btn p-btn-primary"
-                      style={{ padding: '6px 12px', fontSize: 12 }}
-                      disabled={busyNama === item.nama}
-                      onClick={() => bayarKas(item.nama)}
+                  Nama
+                </th>
+                {BULAN_SHORT.map((b) => (
+                  <th key={b.full} style={{ textAlign: 'center', padding: '10px 4px', minWidth: 36 }}>
+                    {b.short}
+                  </th>
+                ))}
+                <th style={{ textAlign: 'right', whiteSpace: 'nowrap', minWidth: 96 }}>Kas Kurang</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading && rows.length === 0 ? (
+                <tr>
+                  <td colSpan={15} style={{ textAlign: 'center', padding: 28, color: '#64748B' }}>
+                    Memuat tabel kas anggota...
+                  </td>
+                </tr>
+              ) : rows.length === 0 ? (
+                <tr>
+                  <td colSpan={15} style={{ textAlign: 'center', padding: 28, color: '#64748B' }}>
+                    Belum ada anggota kas.
+                  </td>
+                </tr>
+              ) : (
+                rows.map((r, idx) => (
+                  <tr key={r.nama}>
+                    <td style={{ textAlign: 'center', padding: '8px 6px', color: '#64748B', fontWeight: 600 }}>
+                      {idx + 1}
+                    </td>
+                    <td
+                      style={{
+                        position: 'sticky',
+                        left: 0,
+                        background: '#FFFFFF',
+                        zIndex: 1,
+                        borderRight: '1px solid #E2E8F0',
+                        padding: '8px 10px',
+                      }}
                     >
-                      {busyNama === item.nama ? 'Menyimpan...' : 'Tandai Lunas'}
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="p-card">
-          <h3 style={{ margin: '0 0 12px', fontSize: 16, color: '#047857' }}>
-            Sudah Lunas ({st?.sudahBayar.length || 0})
-          </h3>
-          {loading && !data ? (
-            <p style={{ color: '#64748B', fontSize: 14 }}>Memuat...</p>
-          ) : (st?.sudahBayar.length || 0) === 0 ? (
-            <p style={{ color: '#64748B', fontSize: 14 }}>Belum ada yang membayar bulan ini.</p>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {st?.sudahBayar.map((item) => (
-                <div
-                  key={item.nama}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '10px 12px',
-                    borderRadius: 10,
-                    background: '#ECFDF5',
-                    border: '1px solid #A7F3D0',
-                  }}
-                >
-                  <div>
-                    <div style={{ fontWeight: 700, fontSize: 14 }}>{item.nama}</div>
-                    <div style={{ fontSize: 12, color: '#047857' }}>
-                      {item.jabatan} {item.tgl ? `• ${item.tgl}` : ''}
-                    </div>
-                  </div>
-                  <span className="p-badge" style={{ background: '#D1FAE5', color: '#065F46' }}>
-                    Rp{item.bayar.toLocaleString('id-ID')}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
+                      <div style={{ fontWeight: 700, fontSize: 13, lineHeight: 1.25 }}>{r.nama}</div>
+                      <div style={{ fontSize: 11, color: '#64748B' }}>{r.jabatan}</div>
+                    </td>
+                    {BULAN_SHORT.map((b) => {
+                      const paid = Boolean(r.bulanLunas[b.full]);
+                      const isBusy = busyKey === `${r.nama}::${b.full}`;
+                      return (
+                        <td key={b.full} style={{ textAlign: 'center', padding: '6px 3px' }}>
+                          {readOnly ? (
+                            <span
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                width: 20,
+                                height: 20,
+                                borderRadius: 5,
+                                fontSize: 12,
+                                fontWeight: 800,
+                                background: paid ? '#DCFCE7' : '#F1F5F9',
+                                color: paid ? '#15803D' : '#CBD5E1',
+                              }}
+                              title={`${b.full}: ${paid ? 'Lunas' : 'Belum'}`}
+                            >
+                              {paid ? '✓' : '·'}
+                            </span>
+                          ) : (
+                            <input
+                              type="checkbox"
+                              checked={paid}
+                              disabled={isBusy || busyKey !== null}
+                              onChange={() => toggleBulan(r.nama, b.full, paid)}
+                              aria-label={`${r.nama} - ${b.full}`}
+                              style={{
+                                width: 17,
+                                height: 17,
+                                cursor: isBusy ? 'wait' : 'pointer',
+                                accentColor: 'var(--accent)',
+                              }}
+                            />
+                          )}
+                        </td>
+                      );
+                    })}
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 700, padding: '8px 12px' }}>
+                      {r.kurang === 0 ? (
+                        <span className="p-badge" style={{ background: '#DCFCE7', color: '#166534' }}>
+                          Lunas
+                        </span>
+                      ) : (
+                        <span style={{ color: '#B91C1C' }}>
+                          Rp{r.kurang.toLocaleString('id-ID')}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
       </div>
 
@@ -260,8 +334,8 @@ export default function KasPanel({
               value={newJabatan}
               onChange={(e) => setNewJabatan(e.target.value)}
             />
-            <button type="submit" className="p-btn p-btn-primary" disabled={busyNama === '__add__'}>
-              {busyNama === '__add__' ? 'Menambah...' : '+ Tambah Anggota'}
+            <button type="submit" className="p-btn p-btn-primary" disabled={busyKey === '__add__'}>
+              {busyKey === '__add__' ? 'Menambah...' : '+ Tambah Anggota'}
             </button>
           </form>
         </div>
