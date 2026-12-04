@@ -232,9 +232,10 @@ export interface DriveFileResult {
  * Daftar ID folder surat & administrasi Google Drive yang terhubung
  */
 export const SURAT_FOLDER_IDS = [
-  // 3 Folder Utama dari User:
+  // 4 Folder Utama dari User:
   '1LCwlNDwD922Y0EYsL3hKiz7Zo2nXUHRL', // 01_DKC_Cilacap
   '1NFps3FWK9T6Rd0DHefcN9iTlLqcXjw74', // 02_UNIT_DKC
+  '1xm2xrsAN732ntGi2lwuU0yX0ysNf2gFT', // Berkas Persyaratan
   '1_4VqK8zidqkkMyPjFojT4r7eAG4sW678', // komputer dkc
 
   // Subfolder Surat & Administrasi:
@@ -311,69 +312,50 @@ export async function searchDriveFiles(query: string): Promise<DriveFileResult[]
     const results: DriveFileResult[] = [];
     const seenIds = new Set<string>();
 
-    // 1. Cari berkas di seluruh folder secara paralel
-    const promises = targetFolderIds.map(async (folderId) => {
-      try {
-        const q = isShowAll
-          ? `'${folderId}' in parents and mimeType != 'application/vnd.google-apps.folder' and trashed = false`
-          : `'${folderId}' in parents and (${nameQuery}) and mimeType != 'application/vnd.google-apps.folder' and trashed = false`;
-        const res = await drive.files.list({
-          q,
-          fields: 'files(id, name, mimeType, webViewLink, createdTime, size)',
-          pageSize: isShowAll ? 10 : 25,
-          supportsAllDrives: true,
-          includeItemsFromAllDrives: true,
-        });
-        return res.data.files || [];
-      } catch {
-        return [];
-      }
-    });
+    // Cari berkas di seluruh folder & subfolder Drive yang dibagikan ke bot (1x query global cepat + paginasi)
+    const q = isShowAll
+      ? `mimeType != 'application/vnd.google-apps.folder' and trashed = false`
+      : `(${nameQuery}) and mimeType != 'application/vnd.google-apps.folder' and trashed = false`;
 
-    const folderFiles = (await Promise.all(promises)).flat();
-    for (const f of folderFiles) {
-      if (f.id && !seenIds.has(f.id)) {
-        seenIds.add(f.id);
-        results.push({
-          id: f.id,
-          name: f.name || 'Dokumen Surat',
-          mimeType: f.mimeType || 'application/octet-stream',
-          webViewLink: f.webViewLink || `https://drive.google.com/file/d/${f.id}/view`,
-          size: f.size,
-          createdTime: f.createdTime,
-        });
-      }
-    }
+    let pageToken: string | undefined = undefined;
+    do {
+      const res: any = await drive.files.list({
+        q,
+        fields: 'nextPageToken, files(id, name, mimeType, webViewLink, createdTime, size)',
+        pageSize: 200,
+        pageToken,
+        orderBy: 'modifiedTime desc',
+        supportsAllDrives: true,
+        includeItemsFromAllDrives: true,
+      });
 
-    // 2. Jika tidak ada hasil dari folder spesifik di atas, coba fallback pencarian global
-    if (results.length === 0) {
-      try {
-        const q = `(${nameQuery}) and mimeType != 'application/vnd.google-apps.folder' and trashed = false`;
-        const res = await drive.files.list({
-          q,
-          fields: 'files(id, name, mimeType, webViewLink, createdTime, size)',
-          pageSize: 10,
-          supportsAllDrives: true,
-          includeItemsFromAllDrives: true,
-        });
-
-        for (const f of res.data.files || []) {
-          if (f.id && !seenIds.has(f.id)) {
-            seenIds.add(f.id);
-            results.push({
-              id: f.id,
-              name: f.name || 'Dokumen Surat',
-              mimeType: f.mimeType || 'application/octet-stream',
-              webViewLink: f.webViewLink || `https://drive.google.com/file/d/${f.id}/view`,
-              size: f.size,
-              createdTime: f.createdTime,
-            });
-          }
+      for (const f of res.data.files || []) {
+        const fname = String(f.name || '');
+        const lowerName = fname.toLowerCase();
+        // Lewati foto nota/inventaris otomatis agar hasil fokus ke berkas surat & dokumen
+        if (
+          lowerName.startsWith('nota_') ||
+          lowerName.startsWith('inventaris_') ||
+          lowerName.startsWith('chat_nota_') ||
+          lowerName.startsWith('chat_inv_')
+        ) {
+          continue;
         }
-      } catch (err) {
-        console.warn('Gagal search drive global:', err);
+        if (f.id && !seenIds.has(f.id)) {
+          seenIds.add(f.id);
+          results.push({
+            id: f.id,
+            name: fname || 'Dokumen Surat',
+            mimeType: f.mimeType || 'application/octet-stream',
+            webViewLink: f.webViewLink || `https://drive.google.com/file/d/${f.id}/view`,
+            size: f.size,
+            createdTime: f.createdTime,
+          });
+        }
       }
-    }
+
+      pageToken = res.data.nextPageToken || undefined;
+    } while (pageToken && results.length < 500);
 
     return results;
   } catch (err) {

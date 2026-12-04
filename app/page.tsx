@@ -5,12 +5,13 @@ import { WebRoleConfig, WebRoleKey, getRoleConfig } from '@/lib/webAuth';
 import { WebFinanceData } from '@/lib/types';
 import FinancePanel from './components/FinancePanel';
 import KasPanel from './components/KasPanel';
+import IuranPanel from './components/IuranPanel';
 import InventarisPanel from './components/InventarisPanel';
 import SuratPanel from './components/SuratPanel';
 import CariSuratPanel from './components/CariSuratPanel';
 import ChatBotPanel from './components/ChatBotPanel';
 
-type MenuTab = 'keuangan' | 'kas' | 'inventaris' | 'surat' | 'sppd' | 'notadinas' | 'carisurat' | 'chatbot';
+type MenuTab = 'keuangan' | 'kas' | 'iuran' | 'inventaris' | 'surat' | 'sppd' | 'notadinas' | 'carisurat' | 'chatbot';
 
 interface StoredSession {
   role: WebRoleKey;
@@ -92,6 +93,7 @@ function Icon({ name, size = 22 }: { name: IconName; size?: number }) {
 const MENU_ICON: Record<MenuTab, IconName> = {
   keuangan: 'wallet',
   kas: 'coins',
+  iuran: 'coins',
   inventaris: 'box',
   surat: 'mail',
   sppd: 'mail',
@@ -121,6 +123,7 @@ export default function HomePage() {
   const [kasRefresh, setKasRefresh] = useState(0);
   const [invRefresh, setInvRefresh] = useState(0);
   const [suratRefresh, setSuratRefresh] = useState(0);
+  const [activeIuranCount, setActiveIuranCount] = useState(0);
 
   // PWA Install Prompt
   const [installPrompt, setInstallPrompt] = useState<any>(null);
@@ -302,6 +305,19 @@ export default function HomePage() {
       loadFinance(selectedBook);
     }
   }, [roleConfig?.key, roleConfig?.permissions.finance, selectedBook, loadFinance]);
+
+  useEffect(() => {
+    if (!roleConfig?.permissions.kas) return;
+    fetch('/api/iuran')
+      .then((r) => r.json())
+      .then((j) => {
+        if (j?.success && j?.data?.kegiatanList) {
+          const aktif = j.data.kegiatanList.filter((k: any) => k.aktif).length;
+          setActiveIuranCount(aktif);
+        }
+      })
+      .catch(() => {});
+  }, [roleConfig?.key, roleConfig?.permissions.kas]);
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -514,6 +530,9 @@ export default function HomePage() {
   }
   if (roleConfig.permissions.kas) {
     menuItems.push({ id: 'kas', label: 'Kas Anggota', desc: 'Iuran bulanan anggota' });
+    if (roleConfig.permissions.kasEdit || activeIuranCount > 0) {
+      menuItems.push({ id: 'iuran', label: 'Iuran Kegiatan', desc: 'Iuran kegiatan & cicilan' });
+    }
   }
   if (roleConfig.permissions.inventaris) {
     menuItems.push({
@@ -726,6 +745,10 @@ export default function HomePage() {
 
         {activeTab === 'kas' && roleConfig.permissions.kas && (
           <KasPanel readOnly={!roleConfig.permissions.kasEdit} refreshTrigger={kasRefresh} />
+        )}
+
+        {activeTab === 'iuran' && roleConfig.permissions.kas && (
+          <IuranPanel readOnly={!roleConfig.permissions.kasEdit} onDataChange={setActiveIuranCount} />
         )}
 
         {activeTab === 'inventaris' && roleConfig.permissions.inventaris && (
