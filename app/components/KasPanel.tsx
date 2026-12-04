@@ -139,19 +139,28 @@ export default function KasPanel({
       <div className="p-grid-stats compact-3" style={{ marginBottom: 0 }}>
         <div className="p-stat-card highlight">
           <div className="p-stat-label">Terkumpul ({tahun})</div>
-          <div className="p-stat-value" style={{ fontSize: 'clamp(14px, 3.6vw, 22px)' }}>
+          <div
+            className="p-stat-value"
+            style={{ fontSize: 'clamp(11px, 3vw, 18px)', whiteSpace: 'nowrap' }}
+          >
             Rp{(mx?.totalTerkumpul || 0).toLocaleString('id-ID')}
           </div>
         </div>
         <div className="p-stat-card">
           <div className="p-stat-label" style={{ color: '#B91C1C' }}>Total Kurang</div>
-          <div className="p-stat-value" style={{ color: '#B91C1C', fontSize: 'clamp(14px, 3.6vw, 22px)' }}>
+          <div
+            className="p-stat-value"
+            style={{ color: '#B91C1C', fontSize: 'clamp(11px, 3vw, 18px)', whiteSpace: 'nowrap' }}
+          >
             Rp{(mx?.totalTunggakan || 0).toLocaleString('id-ID')}
           </div>
         </div>
         <div className="p-stat-card">
           <div className="p-stat-label" style={{ color: '#047857' }}>Lunas 12 Bln</div>
-          <div className="p-stat-value" style={{ color: '#047857' }}>
+          <div
+            className="p-stat-value"
+            style={{ color: '#047857', fontSize: 'clamp(12px, 3.2vw, 18px)', whiteSpace: 'nowrap' }}
+          >
             {mx?.lunasSemuaCount || 0} / {rows.length}
           </div>
         </div>
