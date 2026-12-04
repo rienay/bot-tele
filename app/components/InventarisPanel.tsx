@@ -139,13 +139,83 @@ export default function InventarisPanel({
         </div>
       )}
 
-      {/* Top Action Bar */}
-      <div className="p-toolbar">
-        <div className="p-toolbar-filters">
+      {/* Compact Action Row + Filters */}
+      <input
+        ref={cameraInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          const picked = e.target.files?.[0] || null;
+          e.target.value = '';
+          if (picked) {
+            handleSelectPhoto(picked);
+            setShowAdd(true);
+          }
+        }}
+      />
+
+      <div className="p-action-row">
+        <button
+          type="button"
+          className="p-btn p-btn-primary p-action-main"
+          onClick={() => cameraInputRef.current?.click()}
+        >
+          📷 Tambah Barang {unitOnly ? `(${unitOnly})` : ''}
+        </button>
+        <button
+          type="button"
+          className="p-btn p-btn-outline"
+          onClick={() => {
+            handleSelectPhoto(null);
+            setShowAdd(true);
+          }}
+        >
+          Manual
+        </button>
+        <button
+          type="button"
+          className="p-btn p-btn-outline"
+          style={{ padding: '0 12px' }}
+          onClick={loadData}
+          disabled={loading}
+          aria-label="Segarkan data"
+          title="Segarkan data"
+        >
+          {loading ? '…' : '↻'}
+        </button>
+      </div>
+
+      {/* Compact Stats */}
+      <div className="p-grid-stats compact-3" style={{ marginBottom: 0 }}>
+        <div className="p-stat-card highlight">
+          <div className="p-stat-label">Total {unitOnly || 'Barang'}</div>
+          <div className="p-stat-value">{stats.total}</div>
+        </div>
+        <div className="p-stat-card">
+          <div className="p-stat-label" style={{ color: '#047857' }}>Baik</div>
+          <div className="p-stat-value" style={{ color: '#047857' }}>{stats.baik}</div>
+        </div>
+        <div className="p-stat-card">
+          <div className="p-stat-label" style={{ color: '#B91C1C' }}>Rusak</div>
+          <div className="p-stat-value" style={{ color: '#B91C1C' }}>{stats.rusak}</div>
+        </div>
+      </div>
+
+      {/* Search & Filters (Clean, no double card) */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <input
+          className="p-input"
+          placeholder="Cari nama barang atau kode..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <div className="p-grid-2">
           {!unitOnly && (
             <select
               className="p-select"
-              style={{ width: 'auto', fontWeight: 600 }}
+              style={{ fontWeight: 600 }}
               value={unitFilter}
               onChange={(e) => setUnitFilter(e.target.value)}
             >
@@ -157,78 +227,13 @@ export default function InventarisPanel({
           )}
           <select
             className="p-select"
-            style={{ width: 'auto' }}
             value={kondisiFilter}
             onChange={(e) => setKondisiFilter(e.target.value)}
           >
             <option value="Semua">Semua Kondisi</option>
             {KONDISI_LIST.map((k) => <option key={k} value={k}>{k}</option>)}
           </select>
-          <button type="button" className="p-btn p-btn-outline" onClick={loadData} disabled={loading}>
-            {loading ? 'Memuat...' : '↻ Segarkan'}
-          </button>
         </div>
-
-        <input
-          ref={cameraInputRef}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          style={{ display: 'none' }}
-          onChange={(e) => {
-            const picked = e.target.files?.[0] || null;
-            e.target.value = '';
-            if (picked) {
-              handleSelectPhoto(picked);
-              setShowAdd(true);
-            }
-          }}
-        />
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="p-btn p-btn-primary p-toolbar-cta"
-            onClick={() => cameraInputRef.current?.click()}
-          >
-            📷 Tambah Barang {unitOnly ? `(${unitOnly})` : ''}
-          </button>
-          <button
-            type="button"
-            className="p-btn p-btn-outline"
-            onClick={() => {
-              handleSelectPhoto(null);
-              setShowAdd(true);
-            }}
-          >
-            Manual
-          </button>
-        </div>
-      </div>
-
-      {/* Stats */}
-      <div className="p-grid-stats" style={{ marginBottom: 0 }}>
-        <div className="p-stat-card highlight">
-          <div className="p-stat-label">Total Barang {unitOnly ? `Unit ${unitOnly}` : ''}</div>
-          <div className="p-stat-value">{stats.total}</div>
-        </div>
-        <div className="p-stat-card">
-          <div className="p-stat-label" style={{ color: '#047857' }}>Kondisi Baik</div>
-          <div className="p-stat-value" style={{ color: '#047857' }}>{stats.baik}</div>
-        </div>
-        <div className="p-stat-card">
-          <div className="p-stat-label" style={{ color: '#B91C1C' }}>Perlu Perhatian / Rusak</div>
-          <div className="p-stat-value" style={{ color: '#B91C1C' }}>{stats.rusak}</div>
-        </div>
-      </div>
-
-      {/* Search */}
-      <div className="p-card" style={{ padding: 12 }}>
-        <input
-          className="p-input"
-          placeholder="Cari nama barang, kode barang, atau keterangan..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
       </div>
 
       {/* Table (Desktop) */}

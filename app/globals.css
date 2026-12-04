@@ -2180,3 +2180,39 @@ input {
     animation: none !important;
   }
 }
+
+.p-action-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.p-action-row .p-action-main {
+  flex: 1;
+}
+
+@media (max-width: 768px) {
+  .p-grid-stats.compact-3 {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+
+  .p-grid-stats.compact-3 .p-stat-card {
+    padding: 10px 10px;
+    border-radius: 12px;
+    text-align: center;
+  }
+
+  .p-grid-stats.compact-3 .p-stat-label {
+    font-size: 10px;
+    margin-bottom: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .p-grid-stats.compact-3 .p-stat-value {
+    font-size: 18px;
+  }
+}

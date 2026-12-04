@@ -166,84 +166,84 @@ export default function SuratPanel({
         </div>
       )}
 
-      {/* Action Bar */}
-      <div className="p-toolbar">
-        <div className="p-toolbar-filters">
-          {!isFixedMode && (
-            <select className="p-select" style={{ width: 'auto', fontWeight: 600 }} value={jenisFilter} onChange={(e) => setJenisFilter(e.target.value)}>
-              <option value="Semua">Semua Surat</option>
-              <option value="Surat Masuk">Surat Masuk</option>
-              <option value="Surat Keluar">Surat Keluar</option>
-              <option value="SPPD">SPPD</option>
-              <option value="Nota Dinas">Nota Dinas</option>
-            </select>
-          )}
-          <button type="button" className="p-btn p-btn-outline" onClick={loadData} disabled={loading}>
-            {loading ? 'Memuat...' : '↻ Segarkan'}
-          </button>
-        </div>
+      {/* Compact Action Row */}
+      <input
+        ref={cameraInputRef}
+        type="file"
+        accept="image/*,.pdf"
+        capture="environment"
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (f) {
+            setShowAdd(true);
+            handleScanFile(f);
+          }
+        }}
+      />
 
-        <input
-          ref={cameraInputRef}
-          type="file"
-          accept="image/*,.pdf"
-          capture="environment"
-          style={{ display: 'none' }}
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            e.target.value = '';
-            if (f) {
-              setShowAdd(true);
-              handleScanFile(f);
-            }
-          }}
-        />
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="p-btn p-btn-primary p-toolbar-cta"
-            onClick={() => cameraInputRef.current?.click()}
-          >
-            📷 Scan / Catat {isFixedMode ? mode : 'Surat'}
-          </button>
-          <button
-            type="button"
-            className="p-btn p-btn-outline"
-            onClick={() => setShowAdd(true)}
-          >
-            Manual
-          </button>
-        </div>
+      <div className="p-action-row">
+        <button
+          type="button"
+          className="p-btn p-btn-primary p-action-main"
+          onClick={() => cameraInputRef.current?.click()}
+        >
+          📷 Scan / Catat {isFixedMode ? mode : 'Surat'}
+        </button>
+        <button
+          type="button"
+          className="p-btn p-btn-outline"
+          onClick={() => setShowAdd(true)}
+        >
+          Manual
+        </button>
+        <button
+          type="button"
+          className="p-btn p-btn-outline"
+          style={{ padding: '0 12px' }}
+          onClick={loadData}
+          disabled={loading}
+          aria-label="Segarkan data"
+          title="Segarkan data"
+        >
+          {loading ? '…' : '↻'}
+        </button>
       </div>
 
-      {/* Stats */}
-      <div className="p-grid-stats" style={{ marginBottom: 0 }}>
+      {/* Compact Stats */}
+      <div className="p-grid-stats compact-3" style={{ marginBottom: 0 }}>
         <div className="p-stat-card highlight">
-          <div className="p-stat-label">Total Arsip Surat</div>
-          <div className="p-stat-value">{stats.totalSurat}</div>
+          <div className="p-stat-label">Total {isFixedMode ? mode : 'Surat'}</div>
+          <div className="p-stat-value">{filtered.length}</div>
         </div>
         <div className="p-stat-card">
-          <div className="p-stat-label">Surat Masuk</div>
-          <div className="p-stat-value">{stats.totalMasuk}</div>
+          <div className="p-stat-label">Masuk / Keluar</div>
+          <div className="p-stat-value">{stats.totalMasuk} / {stats.totalKeluar}</div>
         </div>
         <div className="p-stat-card">
-          <div className="p-stat-label">Surat Keluar</div>
-          <div className="p-stat-value">{stats.totalKeluar}</div>
-        </div>
-        <div className="p-stat-card">
-          <div className="p-stat-label" style={{ color: '#B91C1C' }}>Penting / Segera</div>
+          <div className="p-stat-label" style={{ color: '#B91C1C' }}>Penting</div>
           <div className="p-stat-value" style={{ color: '#B91C1C' }}>{stats.totalPenting}</div>
         </div>
       </div>
 
-      {/* Search */}
-      <div className="p-card" style={{ padding: 12 }}>
+      {/* Search & Filter (Clean, no double card) */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <input
           className="p-input"
-          placeholder="Cari perihal, nomor surat, pengirim, atau kode arsip..."
+          placeholder="Cari perihal, nomor surat, atau pengirim..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
+        {!isFixedMode && (
+          <select className="p-select" style={{ fontWeight: 600 }} value={jenisFilter} onChange={(e) => setJenisFilter(e.target.value)}>
+            <option value="Semua">Semua Jenis Surat</option>
+            <option value="Surat Masuk">Surat Masuk</option>
+            <option value="Surat Keluar">Surat Keluar</option>
+            <option value="SPPD">SPPD</option>
+            <option value="Nota Dinas">Nota Dinas</option>
+          </select>
+        )}
       </div>
 
       {/* Table (Desktop) */}
