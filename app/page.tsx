@@ -100,6 +100,9 @@ export default function HomePage() {
   const [activeTab, setActiveTab] = useState<MenuTab>('keuangan');
 
   const [loginError, setLoginError] = useState('');
+  const [regName, setRegName] = useState('');
+  const [regBagian, setRegBagian] = useState<'dkc' | 'cyber' | 'paspanca' | 'ubaloka' | 'unpasa'>('dkc');
+  const [regBusy, setRegBusy] = useState(false);
 
   // Finance state (for Bendahara)
   const [financeData, setFinanceData] = useState<WebFinanceData | null>(null);
@@ -292,6 +295,38 @@ export default function HomePage() {
     }
   }, [roleConfig?.key, roleConfig?.permissions.finance, selectedBook, loadFinance]);
 
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!regName.trim() || regBusy) return;
+    setRegBusy(true);
+    setLoginError('');
+    try {
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: regName.trim(), bagian: regBagian }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json?.success || !json?.session) {
+        throw new Error(json?.error || 'Gagal mendaftar.');
+      }
+      const cfg = getRoleConfig(json.session.role);
+      if (cfg) {
+        const next: StoredSession = {
+          role: cfg.key,
+          userName: json.session.userName || cfg.shortLabel,
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        setSession(next);
+        setActiveTab(getDefaultTab(cfg));
+      }
+    } catch (err: any) {
+      setLoginError(err?.message || 'Gagal mendaftar.');
+    } finally {
+      setRegBusy(false);
+    }
+  };
+
   const handleLogout = () => {
     fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     try {
@@ -352,46 +387,89 @@ export default function HomePage() {
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div
-              style={{
-                padding: '14px 16px',
-                borderRadius: 14,
-                background: '#EFF6FF',
-                border: '1px solid #BFDBFE',
-                color: '#1E3A8A',
-                fontSize: 13,
-                lineHeight: 1.55,
-                textAlign: 'center',
-              }}
-            >
-              Ketik <strong>/start</strong> di bot Telegram untuk mendapatkan link masuk otomatis sesuai hak aksesmu (tanpa perlu mengetik kode akses).
-            </div>
-
-            {loginError && (
-              <div
-                style={{
-                  padding: '10px 12px',
-                  borderRadius: 10,
-                  background: '#FEF2F2',
-                  border: '1px solid #FECACA',
-                  color: '#B91C1C',
-                  fontSize: 13,
-                  fontWeight: 600,
-                }}
-              >
-                {loginError}
-              </div>
-            )}
-
             <a
               href="https://t.me/duit_pwd_bot"
               target="_blank"
               rel="noopener noreferrer"
               className="p-btn p-btn-primary"
-              style={{ width: '100%', padding: '12px 16px', fontSize: 15, textDecoration: 'none' }}
+              style={{ width: '100%', padding: '12px 16px', fontSize: 14, textDecoration: 'none' }}
             >
-              🤖 Buka Bot Telegram
+              🤖 Punya Telegram? Ketik /start di Bot
             </a>
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                margin: '4px 0',
+                color: '#94A3B8',
+                fontSize: 12,
+                fontWeight: 600,
+              }}
+            >
+              <span style={{ flex: 1, height: 1, background: '#E2E8F0' }} />
+              <span>atau masuk tanpa Telegram</span>
+              <span style={{ flex: 1, height: 1, background: '#E2E8F0' }} />
+            </div>
+
+            <form onSubmit={handleRegister} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4, color: '#334155' }}>
+                  Nama Kamu
+                </label>
+                <input
+                  className="p-input"
+                  value={regName}
+                  onChange={(e) => setRegName(e.target.value)}
+                  placeholder="Contoh: Budi"
+                  autoComplete="name"
+                  required
+                />
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4, color: '#334155' }}>
+                  Bagian / Unit
+                </label>
+                <select
+                  className="p-select"
+                  value={regBagian}
+                  onChange={(e) => setRegBagian(e.target.value as any)}
+                >
+                  <option value="dkc">DKC / Sekretaris (Inventaris &amp; Surat)</option>
+                  <option value="cyber">Unit Cyber (CYJI)</option>
+                  <option value="paspanca">Unit Paspanca</option>
+                  <option value="ubaloka">Unit Ubaloka</option>
+                  <option value="unpasa">Unit UNPASA</option>
+                </select>
+              </div>
+
+              {loginError && (
+                <div
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: 10,
+                    background: '#FEF2F2',
+                    border: '1px solid #FECACA',
+                    color: '#B91C1C',
+                    fontSize: 13,
+                    fontWeight: 600,
+                  }}
+                >
+                  {loginError}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="p-btn p-btn-outline"
+                style={{ width: '100%', padding: '12px 16px', fontSize: 15, fontWeight: 700 }}
+                disabled={regBusy}
+              >
+                {regBusy ? 'Memproses...' : 'Daftar & Masuk'}
+              </button>
+            </form>
 
             {installPrompt && (
               <button
