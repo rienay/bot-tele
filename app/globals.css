@@ -1626,9 +1626,15 @@ input {
 /* Elemen khusus desktop disembunyikan di HP */
 .app-brand,
 .app-header-nav,
-.app-install-desktop,
-.app-logout-desktop {
+.app-install-desktop {
   display: none;
+}
+
+.app-logout-desktop {
+  display: inline-flex;
+  padding: 6px 10px;
+  font-size: 12px;
+  min-height: 36px;
 }
 
 /* ---------- Drawer (menu HP) ---------- */
