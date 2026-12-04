@@ -171,7 +171,15 @@ export default function KasPanel({
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <select
             className="p-select"
-            style={{ width: 'auto', fontWeight: 600 }}
+            style={{
+              width: 'auto',
+              fontWeight: 600,
+              fontSize: 12,
+              padding: '5px 8px',
+              minHeight: 34,
+              height: 34,
+              borderRadius: 9,
+            }}
             value={tahun}
             onChange={(e) => setTahun(Number(e.target.value) || now.getFullYear())}
           >
@@ -183,14 +191,14 @@ export default function KasPanel({
               now.getFullYear() - 3,
             ].map((y) => (
               <option key={y} value={y}>
-                Tahun {y}
+                {y}
               </option>
             ))}
           </select>
           <button
             type="button"
             className="p-btn p-btn-outline"
-            style={{ padding: '0 12px' }}
+            style={{ padding: '0 10px', minHeight: 34, height: 34, fontSize: 13 }}
             onClick={loadKas}
             disabled={loading}
             aria-label="Segarkan kas"
@@ -199,9 +207,11 @@ export default function KasPanel({
           </button>
         </div>
 
-        <span style={{ fontSize: 12, color: '#64748B', fontWeight: 600 }}>
-          {readOnly ? 'Mode lihat saja (CRUD khusus Bendahara)' : 'Centang bulan untuk mencatat lunas (Rp10rb/bln)'}
-        </span>
+        {!readOnly && (
+          <span style={{ fontSize: 12, color: '#64748B', fontWeight: 600 }}>
+            Centang bulan untuk mencatat lunas (Rp10rb/bln)
+          </span>
+        )}
       </div>
 
       {/* Tabel Checklist 12 Bulan */}
