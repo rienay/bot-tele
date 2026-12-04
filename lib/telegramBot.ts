@@ -71,6 +71,8 @@ import {
   isUserAllowedFinance,
   setUserRole,
 } from './userAccess';
+import { createTelegramWebLink } from './session';
+import { mapTelegramRoleToWebRole } from './webAuth';
 
 // Paksa IPv4 untuk menghindari timeout koneksi IPv6 ke server Telegram di jaringan Windows/ISP lokal
 try {
@@ -352,9 +354,11 @@ bot.use(async (ctx, next) => {
   try {
     const adminId = getAdminTelegramId();
     const adminKb = new InlineKeyboard()
-      .text('💼 Bendahara (Kas, Inv, Surat)', `user_access:approve:${senderId}:Member`)
+      .text('🌟 Semua (Full Akses)', `user_access:approve:${senderId}:Admin`)
       .row()
-      .text('👥 Anggota (Inventaris & Surat)', `user_access:approve:${senderId}:Inventaris`)
+      .text('🔵 Bendahara (Keuangan)', `user_access:approve:${senderId}:Member`)
+      .row()
+      .text('🟢 Unit (Inventaris & Surat)', `user_access:approve:${senderId}:Inventaris`)
       .row()
       .text('❌ Tolak', `user_access:reject:${senderId}`);
 
@@ -442,16 +446,20 @@ bot.command(['start', 'help'], async (ctx) => {
 
   // Jika user anggota biasa (non-Bendahara), tampilkan menu Inventaris & Persuratan
   const userRole = await getUserRole(senderId || 0);
+  const autoWebUrl = createTelegramWebLink(
+    mapTelegramRoleToWebRole(userRole),
+    ctx.from?.first_name || 'Anggota'
+  );
+
   if (userRole === 'Inventaris') {
     const memberKeyboard = new InlineKeyboard()
+      .url('📱 Buka Aplikasi Ini Sanggar (Auto Login)', autoWebUrl)
+      .row()
       .text('📦 Inventaris Barang', 'inv_main')
       .text('📑 Arsip Persuratan', 'surat_main')
       .row()
       .text('🔍 Cari Surat Drive', 'surat_cari_prompt')
-      .text('➕ Tambah Barang', 'inv_help_add')
-      .row()
-      .url('🌐 Web Inventaris', WEB_INVENTARIS_URL)
-      .url('🌐 Web Persuratan', WEB_SURAT_URL);
+      .text('➕ Tambah Barang', 'inv_help_add');
 
     await ctx.reply(
       `👋 *Halo! Selamat Datang di Bot DKC Cilacap.*\n\n` +
@@ -497,6 +505,7 @@ bot.command(['start', 'help'], async (ctx) => {
   }
 
   const keyboard = await buildBooksKeyboard(activeBook);
+  keyboard.row().url('📱 Buka Aplikasi Ini Sanggar (Auto Login)', autoWebUrl);
 
   const adminMenuText = isAdmin
     ? `🔐 *Menu Hak Akses & Monitoring (Admin):*\n` +
@@ -649,12 +658,24 @@ bot.callbackQuery(/^user_access:approve:([^:]+)(?::([^:]+))?$/, async (ctx) => {
 
   try {
     await approveUser(targetId, undefined, undefined, chosenRole);
-    const roleTitle = chosenRole === 'Inventaris' ? 'Anggota (Inventaris & Surat)' : 'Bendahara / Full (Semua Fitur)';
+    const roleTitle =
+      chosenRole === 'Admin'
+        ? 'Semua (Full Akses)'
+        : chosenRole === 'Inventaris'
+          ? 'Unit (Inventaris & Surat)'
+          : 'Bendahara (Keuangan)';
     await ctx.answerCallbackQuery({ text: `✅ Akses disetujui: ${roleTitle}` });
 
     const targetUser = await getUserRecord(targetId);
     const targetName = targetUser?.name || 'Anggota';
     const targetUname = targetUser?.username ? `(${safeUsername(targetUser.username)})` : '';
+
+    const roleDesc =
+      chosenRole === 'Admin'
+        ? 'Pengguna memiliki akses ke SEMUA fitur (Keuangan/Kas, Inventaris, dan Persuratan).'
+        : chosenRole === 'Inventaris'
+          ? 'Pengguna memiliki hak akses ke modul Unit (Inventaris Barang dan Persuratan DKC; fitur keuangan dibatasi).'
+          : 'Pengguna memiliki hak akses khusus fitur Keuangan & Kas Bendahara.';
 
     try {
       await ctx.editMessageText(
@@ -662,9 +683,7 @@ bot.callbackQuery(/^user_access:approve:([^:]+)(?::([^:]+))?$/, async (ctx) => {
           `👤 *Nama:* ${escapeMd(targetName)} ${targetUname}\n` +
           `🆔 *Telegram ID:* \`${targetId}\`\n` +
           `Peran: *${roleTitle}*\n\n` +
-          (chosenRole === 'Inventaris'
-            ? `Pengguna ini memiliki hak akses ke modul Inventaris Barang dan Persuratan DKC (fitur kas & keuangan dibatasi untuk Bendahara).`
-            : `Pengguna memiliki hak akses penuh termasuk pembukuan kas & keuangan, inventaris, dan persuratan.`),
+          roleDesc,
         { parse_mode: 'Markdown' }
       );
     } catch {}
@@ -675,7 +694,7 @@ bot.callbackQuery(/^user_access:approve:([^:]+)(?::([^:]+))?$/, async (ctx) => {
         await ctx.api.sendMessage(
           targetId,
           `🎉 *Selamat! Akses Anda Telah Disetujui Admin!* 🚀\n\n` +
-            `Halo *${escapeMd(targetName)}*, akun Anda telah aktif sebagai *Anggota DKC Cilacap*.\n\n` +
+            `Halo *${escapeMd(targetName)}*, akun Anda aktif dengan akses *Unit (Inventaris & Surat)*.\n\n` +
             `✨ *Fitur yang dapat Anda gunakan:*\n` +
             `• 📦 *Inventaris:* /inventaris, /tambahbarang, /linkinventaris\n` +
             `• 📑 *Persuratan:* /surat, /cari, /suratmasuk, /suratkeluar, /linksurat\n\n` +
@@ -685,17 +704,23 @@ bot.callbackQuery(/^user_access:approve:([^:]+)(?::([^:]+))?$/, async (ctx) => {
       } catch {
         await ctx.api.sendMessage(
           targetId,
-          `🎉 Selamat! Akses Anda Telah Disetujui Admin! 🚀\n\n` +
-            `Halo ${targetName}, akun Anda telah aktif sebagai Anggota DKC Cilacap (Inventaris & Surat).\n\n` +
-            `Ketik /start untuk membuka menu bot.`
+          `🎉 Selamat! Akses Anda Telah Disetujui Admin (Unit: Inventaris & Surat). Ketik /start untuk membuka menu bot.`
         ).catch(() => {});
       }
+    } else if (chosenRole === 'Admin') {
+      await ctx.api.sendMessage(
+        targetId,
+        `🎉 *Selamat! Akses Anda Telah Disetujui sebagai Akses Semua (Full)!* 🌟\n\n` +
+          `Halo *${escapeMd(targetName)}*, Anda memiliki akses penuh mencakup keuangan/kas, inventaris, dan persuratan.\n\n` +
+          `Ketik /start untuk melihat menu lengkap.`,
+        { parse_mode: 'Markdown' }
+      ).catch(() => {});
     } else {
       try {
         await ctx.api.sendMessage(
           targetId,
-          `🎉 *Selamat! Akses Anda Telah Disetujui Admin sebagai Bendahara!* 💼\n\n` +
-            `Halo *${escapeMd(targetName)}*, Anda memiliki akses penuh mencakup pencatatan keuangan/kas, inventaris, dan persuratan.\n\n` +
+          `🎉 *Selamat! Akses Anda Telah Disetujui Admin sebagai Bendahara!* 🔵\n\n` +
+            `Halo *${escapeMd(targetName)}*, Anda memiliki akses fitur pencatatan keuangan & kas.\n\n` +
             `💡 *Cara Cepat Mencatat Keuangan:*\n` +
             `• Kirim teks biasa: \`makan siang 35rb\`, \`beli bensin 50rb\`\n` +
             `• Kirim foto struk/nota belanja: otomatis dibaca AI!\n` +
@@ -705,9 +730,7 @@ bot.callbackQuery(/^user_access:approve:([^:]+)(?::([^:]+))?$/, async (ctx) => {
       } catch {
         await ctx.api.sendMessage(
           targetId,
-          `🎉 Selamat! Akses Anda Telah Disetujui Admin! 🚀\n\n` +
-            `Halo ${targetName}, sekarang Anda sudah dapat menggunakan bot ini untuk mencatat keuangan & kas.\n\n` +
-            `Ketik /start untuk melihat menu buku kas dan fitur lainnya.`
+          `🎉 Selamat! Akses Anda Telah Disetujui Admin sebagai Bendahara! Ketik /start untuk melihat menu buku kas.`
         ).catch(() => {});
       }
     }
@@ -731,7 +754,12 @@ bot.callbackQuery(/^user_access:setrole:([^:]+):([^:]+)$/, async (ctx) => {
 
   try {
     await setUserRole(targetId, newRole);
-    const roleName = newRole === 'Inventaris' ? 'Anggota (Inventaris & Surat)' : 'Bendahara / Full (Semua Fitur)';
+    const roleName =
+      newRole === 'Admin'
+        ? 'Semua (Full Akses)'
+        : newRole === 'Inventaris'
+          ? 'Unit (Inventaris & Surat)'
+          : 'Bendahara (Keuangan)';
     await ctx.answerCallbackQuery({ text: `✅ Peran diubah ke: ${roleName}` });
 
     const targetUser = await getUserRecord(targetId);
@@ -752,13 +780,19 @@ bot.callbackQuery(/^user_access:setrole:([^:]+):([^:]+)$/, async (ctx) => {
     if (newRole === 'Inventaris') {
       await ctx.api.sendMessage(
         targetId,
-        `ℹ️ *Pemberitahuan Hak Akses:*\nAkun Anda disetel sebagai *Anggota (Inventaris & Persuratan)*.\nAnda dapat mengakses /inventaris, /tambahbarang, /surat, dan /cari surat.`,
+        `ℹ️ *Pemberitahuan Hak Akses:*\nAkun Anda disetel sebagai *Unit (Inventaris & Persuratan)*.\nAnda dapat mengakses /inventaris, /tambahbarang, /surat, dan /cari surat.`,
+        { parse_mode: 'Markdown' }
+      ).catch(() => {});
+    } else if (newRole === 'Admin') {
+      await ctx.api.sendMessage(
+        targetId,
+        `ℹ️ *Pemberitahuan Hak Akses:*\nAkun Anda sekarang memiliki akses *Semua (Full Akses)*.\nAnda dapat mengelola keuangan/kas, inventaris, dan persuratan.`,
         { parse_mode: 'Markdown' }
       ).catch(() => {});
     } else {
       await ctx.api.sendMessage(
         targetId,
-        `ℹ️ *Pemberitahuan Hak Akses:*\nAkun Anda sekarang memiliki akses *Bendahara / Full*.\nAnda dapat mengelola pencatatan kas/keuangan, rekap, inventaris, dan persuratan.`,
+        `ℹ️ *Pemberitahuan Hak Akses:*\nAkun Anda sekarang memiliki akses *Bendahara (Keuangan)*.\nAnda dapat mengelola pencatatan kas/keuangan dan rekap.`,
         { parse_mode: 'Markdown' }
       ).catch(() => {});
     }
@@ -866,20 +900,24 @@ bot.command(['akses', 'aksesbot', 'kelolaakses'], async (ctx) => {
   if (activeMembers.length > 0) {
     text += `👥 *Anggota Aktif (${activeMembers.length}):*\n`;
     activeMembers.forEach((u, i) => {
-      const roleLabel = u.role === 'Inventaris' ? '👥 Anggota (Inv & Surat)' : '💼 Bendahara (Kas, Inv, Surat)';
+      const roleLabel =
+        u.role === 'Admin'
+          ? '🌟 Semua (Full Akses)'
+          : u.role === 'Inventaris'
+            ? '🟢 Unit (Inv & Surat)'
+            : '🔵 Bendahara (Keuangan)';
       const uSafe = u.username ? `(${safeUsername(u.username)})` : '';
       text += `${i + 1}. *${escapeMd(u.name)}* ${uSafe} — \`${u.id}\`\n   Peran: _${roleLabel}_\n`;
-      if (u.role === 'Inventaris') {
-        keyboard
-          .text(`💼 Jadikan Bendahara`, `user_access:setrole:${u.id}:Member`)
-          .text(`❌ Cabut`, `user_access:revoke:${u.id}`)
-          .row();
-      } else {
-        keyboard
-          .text(`👥 Jadikan Anggota`, `user_access:setrole:${u.id}:Inventaris`)
-          .text(`❌ Cabut`, `user_access:revoke:${u.id}`)
-          .row();
+      if (u.role !== 'Admin') {
+        keyboard.text(`🌟 Semua`, `user_access:setrole:${u.id}:Admin`);
       }
+      if (u.role !== 'Member') {
+        keyboard.text(`🔵 Bendahara`, `user_access:setrole:${u.id}:Member`);
+      }
+      if (u.role !== 'Inventaris') {
+        keyboard.text(`🟢 Unit`, `user_access:setrole:${u.id}:Inventaris`);
+      }
+      keyboard.text(`❌ Cabut`, `user_access:revoke:${u.id}`).row();
     });
     text += `\n`;
   } else {
@@ -892,8 +930,9 @@ bot.command(['akses', 'aksesbot', 'kelolaakses'], async (ctx) => {
       const uSafe = u.username ? `(${safeUsername(u.username)})` : '';
       text += `${i + 1}. *${escapeMd(u.name)}* ${uSafe} — \`${u.id}\`\n`;
       keyboard
-        .text(`💼 Bendahara`, `user_access:approve:${u.id}:Member`)
-        .text(`👥 Anggota (Inv & Surat)`, `user_access:approve:${u.id}:Inventaris`)
+        .text(`🌟 Semua`, `user_access:approve:${u.id}:Admin`)
+        .text(`🔵 Bendahara`, `user_access:approve:${u.id}:Member`)
+        .text(`🟢 Unit`, `user_access:approve:${u.id}:Inventaris`)
         .text(`❌ Tolak`, `user_access:reject:${u.id}`)
         .row();
     });
@@ -905,8 +944,9 @@ bot.command(['akses', 'aksesbot', 'kelolaakses'], async (ctx) => {
     inactiveMembers.forEach((u, i) => {
       text += `${i + 1}. ${escapeMd(u.name)} — \`${u.id}\` (${u.status})\n`;
       keyboard
-        .text(`💼 Pulihkan (Bendahara)`, `user_access:approve:${u.id}:Member`)
-        .text(`👥 Pulihkan (Anggota)`, `user_access:approve:${u.id}:Inventaris`)
+        .text(`🌟 Semua`, `user_access:approve:${u.id}:Admin`)
+        .text(`🔵 Bendahara`, `user_access:approve:${u.id}:Member`)
+        .text(`🟢 Unit`, `user_access:approve:${u.id}:Inventaris`)
         .row();
     });
     text += `\n`;
@@ -1125,57 +1165,46 @@ bot.command(['cabut', 'revoke'], async (ctx) => {
   }
 });
 
-// Command: /linkuang (Link website keuangan transparan)
+// Command: /linkuang (Link website Ini Sanggar auto-login)
 bot.command(['linkuang', 'linkweb', 'dashboard', 'website'], async (ctx) => {
-  if (!(await checkFinancePermission(ctx))) return;
-  const webUrl = 'https://bot-tele-topaz.vercel.app';
-  const keyboard = new InlineKeyboard().url('🌸 Buka Website Keuangan', webUrl);
+  const senderId = String(ctx.from?.id || '');
+  const userRole = await getUserRole(senderId);
+  const webUrl = createTelegramWebLink(
+    mapTelegramRoleToWebRole(userRole),
+    ctx.from?.first_name || 'Anggota'
+  );
+  const keyboard = new InlineKeyboard().url('📱 Buka Aplikasi Ini Sanggar', webUrl);
 
   await ctx.reply(
-    `🌸 *Website Catatan Keuangan Transparan*\n\n` +
-      `Sekarang seluruh panitia & anggota dapat melihat laporan saldo kas, rincian pengeluaran tiap kegiatan, dan bukti struk nota secara asik, rapi, dan mudah dipahami:\n\n` +
-      `👉 [${webUrl}](${webUrl})\n\n` +
-      `💡 *Catatan:* Menulis pemasukan/pengeluaran & upload foto nota tetap dilakukan lewat chat bot ini ya! Website tersebut berfungsi khusus untuk melihat & memantau laporan secara terbuka. ✨`,
+    `📱 *Aplikasi Web Ini Sanggar*\n\n` +
+      `Klik tombol di bawah untuk langsung masuk ke aplikasi web **Ini Sanggar** secara otomatis sesuai hak akses Anda (tanpa perlu mengetik kode akses).`,
     {
       parse_mode: 'Markdown',
       reply_markup: keyboard,
-      link_preview_options: { is_disabled: false },
+      link_preview_options: { is_disabled: true },
     }
   );
 });
 
-// Command: /kodeakses (Melihat kode akses web Ini Sanggar)
+// Command: /kodeakses (Link masuk otomatis ke Ini Sanggar)
 bot.command(['kodeakses', 'aksesweb'], async (ctx) => {
   const senderId = String(ctx.from?.id || '');
-  const allowedFinance = senderId ? await isUserAllowedFinance(senderId) : false;
-  const adminId = getAdminTelegramId();
-  const isAdmin = senderId === adminId;
+  const userRole = await getUserRole(senderId);
+  const webUrl = createTelegramWebLink(
+    mapTelegramRoleToWebRole(userRole),
+    ctx.from?.first_name || 'Anggota'
+  );
+  const keyboard = new InlineKeyboard().url('📱 Buka Aplikasi Ini Sanggar', webUrl);
 
-  const codeBendahara = getAccessCodes('bendahara')[0] || '(belum diatur)';
-  const codeDkc = getAccessCodes('dkc')[0] || '(belum diatur)';
-  const codeCyber = getAccessCodes('cyber')[0] || '(belum diatur)';
-  const codePaspanca = getAccessCodes('paspanca')[0] || '(belum diatur)';
-  const codeUbaloka = getAccessCodes('ubaloka')[0] || '(belum diatur)';
-  const codeUnpasa = getAccessCodes('unpasa')[0] || '(belum diatur)';
-
-  const lines: string[] = [
-    `🔐 *Kode Akses Web Ini Sanggar*`,
-    `🌐 Link: https://bot-tele-topaz.vercel.app`,
-    ``,
-  ];
-
-  if (isAdmin || allowedFinance) {
-    lines.push(`• 🔵 *Bendahara (Keuangan):* \`${codeBendahara}\``);
-  }
-  lines.push(`• 🟢 *DKC (Inventaris & Surat):* \`${codeDkc}\``);
-  lines.push(`• 🔷 *Unit Cyber:* \`${codeCyber}\``);
-  lines.push(`• 🔴 *Unit Paspanca:* \`${codePaspanca}\``);
-  lines.push(`• 🟠 *Unit Ubaloka:* \`${codeUbaloka}\``);
-  lines.push(`• 🟡 *Unit UNPASA:* \`${codeUnpasa}\``);
-  lines.push(``);
-  lines.push(`_Jangan bagikan kode akses Bendahara ke pihak yang tidak berkepentingan._`);
-
-  await ctx.reply(lines.join('\n'), { parse_mode: 'Markdown' });
+  await ctx.reply(
+    `🔐 *Masuk Otomatis ke Ini Sanggar*\n\n` +
+      `Tidak perlu memasukkan kode akses lagi! Cukup ketuk tombol di bawah untuk langsung masuk sesuai hak akses Anda di Telegram.`,
+    {
+      parse_mode: 'Markdown',
+      reply_markup: keyboard,
+      link_preview_options: { is_disabled: true },
+    }
+  );
 });
 
 // ============================================================

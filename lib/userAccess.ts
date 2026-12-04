@@ -145,9 +145,11 @@ export async function getAllUsers(forceRefresh = false): Promise<UserAccessRecor
     const name = String(r[1] || 'Pengguna').trim();
     const username = String(r[2] || '').trim();
     const rawRole = String(r[3] || 'Member').trim();
+    const lowerRole = rawRole.toLowerCase();
     let role: UserRole = 'Member';
-    if (rawRole.toLowerCase().includes('admin')) role = 'Admin';
-    else if (rawRole.toLowerCase().includes('inv')) role = 'Inventaris';
+    if (lowerRole.includes('admin') || lowerRole.includes('semua')) role = 'Admin';
+    else if (lowerRole.includes('inv') || lowerRole.includes('unit')) role = 'Inventaris';
+    else if (lowerRole.includes('member') || lowerRole.includes('bendahara')) role = 'Member';
     const status = (String(r[4] || 'Aktif').trim() as UserAccessStatus) || 'Aktif';
     const addedAt = String(r[5] || '').trim();
 

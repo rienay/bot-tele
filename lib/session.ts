@@ -11,8 +11,18 @@ export interface SessionPayload {
 }
 
 function getSecret(): string | null {
-  const s = process.env.WEB_SESSION_SECRET || '';
-  return s.length >= 32 ? s : null;
+  const s = process.env.WEB_SESSION_SECRET || process.env.TELEGRAM_BOT_TOKEN || '';
+  return s.length >= 16 ? s : null;
+}
+
+export function createTelegramWebLink(
+  role: WebRoleKey,
+  userName: string,
+  baseUrl: string = process.env.NEXT_PUBLIC_APP_URL || 'https://bot-tele-topaz.vercel.app'
+): string {
+  const token = createSessionToken(role, cleanUserName(userName, 'Anggota'));
+  const cleanBase = baseUrl.replace(/\/+$/, '');
+  return token ? `${cleanBase}/?token=${encodeURIComponent(token)}` : cleanBase;
 }
 
 export function isSessionConfigured(): boolean {

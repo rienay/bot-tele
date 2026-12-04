@@ -161,8 +161,9 @@ Tugas Analisis:
    - Ambil jumlah uang transaksi (Nominal Transfer, Total Bayar, Grand Total, Jumlah).
    - Pastikan angka murni (integer/number), jangan ambil saldo sisa, biaya admin saja, atau nomor rekening/referensi.
 2. TIPE (type):
-   - "Pengeluaran": jika bukti transfer keluar (kirim uang, pembayaran, transfer ke rekening lain, bayar QRIS, belanja).
-   - "Pemasukan": jika bukti transfer masuk (terima dana, transfer masuk, top up dari pihak lain).
+   - PRIORITAS UTAMA ADALAH CAPTION PENGGUNA! Jika caption secara eksplisit menyebut "uang masuk", "pemasukan", "masuk dari", "terima dana", atau "orang bayar ke kita", WAJIB pilih "Pemasukan" meskipun foto berupa bukti transfer bank dari pengirim (karena orang lain yang mengirim bukti transfer ke kita).
+   - "Pemasukan": jika uang masuk ke kas kita (terima dana, transfer masuk, pelunasan utang dari orang lain, atau caption menyebut uang masuk).
+   - "Pengeluaran": jika uang keluar dari kas kita (kirim uang, pembayaran, transfer ke rekening lain, bayar QRIS, belanja).
 3. TANGGAL (date):
    - Baca tanggal transaksi yang tertera pada bukti transfer / struk (format YYYY-MM-DD).
    - Jika tanggal pada gambar tidak terbaca, gunakan tanggal hari ini: ${todayStr}.
@@ -211,6 +212,14 @@ Jika gambar sama sekali bukan bukti transfer, bukan struk/nota, dan tidak ada no
     const parsed = JSON.parse(responseText) as ParsedTransaction;
     if (!parsed || !parsed.amount) {
       return null;
+    }
+    if (caption) {
+      const cap = caption.toLowerCase();
+      if (/\b(uang\s*masuk|pemasukan|dana\s*masuk|transfer\s*masuk|masuk\s*dari|terima\s*dari)\b/i.test(cap)) {
+        parsed.type = 'Pemasukan';
+      } else if (/\b(uang\s*keluar|pengeluaran)\b/i.test(cap)) {
+        parsed.type = 'Pengeluaran';
+      }
     }
     return parsed;
   } catch (error) {

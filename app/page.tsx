@@ -97,11 +97,6 @@ export default function HomePage() {
   const [session, setSession] = useState<StoredSession | null>(null);
   const [activeTab, setActiveTab] = useState<MenuTab>('keuangan');
 
-  // Login form state
-  const [codeInput, setCodeInput] = useState('');
-  const [showCode, setShowCode] = useState(false);
-  const [nameInput, setNameInput] = useState('');
-  const [loginBusy, setLoginBusy] = useState(false);
   const [loginError, setLoginError] = useState('');
 
   // Finance state (for Bendahara)
@@ -201,11 +196,30 @@ export default function HomePage() {
     (async () => {
       try {
         const params = new URLSearchParams(window.location.search);
-        const aksesParam = params.get('akses');
-        if (aksesParam) {
-          setCodeInput(aksesParam);
-          // Jangan biarkan kode akses tertinggal di riwayat / bilah alamat
+        const tokenParam = params.get('token');
+        if (tokenParam) {
           window.history.replaceState(null, '', window.location.pathname);
+          const tRes = await fetch('/api/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token: tokenParam }),
+          });
+          const tJson = await tRes.json();
+          if (tRes.ok && tJson?.session) {
+            const cfg = getRoleConfig(tJson.session.role);
+            if (cfg && !cancelled) {
+              const next: StoredSession = {
+                role: cfg.key,
+                userName: tJson.session.userName || cfg.shortLabel,
+              };
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+              setSession(next);
+              setActiveTab(getDefaultTab(cfg));
+              return;
+            }
+          } else if (!cancelled) {
+            setLoginError(tJson?.error || 'Link masuk tidak valid. Ketik /start di bot Telegram.');
+          }
         }
 
         // Sesi yang sah ada di cookie server; localStorage hanya cadangan tampilan
@@ -276,38 +290,6 @@ export default function HomePage() {
     }
   }, [roleConfig?.key, roleConfig?.permissions.finance, selectedBook, loadFinance]);
 
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!codeInput.trim() || loginBusy) return;
-    setLoginBusy(true);
-    setLoginError('');
-
-    try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code: codeInput.trim(), name: nameInput.trim() }),
-      });
-      const json = await res.json();
-      if (!json.success || !json.session) {
-        throw new Error(json.error || 'Kode akses tidak valid');
-      }
-
-      const nextSession: StoredSession = {
-        role: json.session.role,
-        userName: json.session.userName,
-      };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextSession));
-      setSession(nextSession);
-      const cfg = getRoleConfig(nextSession.role);
-      if (cfg) setActiveTab(getDefaultTab(cfg));
-    } catch (err: any) {
-      setLoginError(err?.message || 'Gagal masuk');
-    } finally {
-      setLoginBusy(false);
-    }
-  };
-
   const handleLogout = () => {
     fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     try {
@@ -318,7 +300,6 @@ export default function HomePage() {
     setSession(null);
     setMenuOpen(false);
     setFinanceData(null);
-    setCodeInput('');
     setLoginError('');
   };
 
@@ -364,49 +345,24 @@ export default function HomePage() {
               Ini Sanggar
             </h1>
             <p style={{ fontSize: 13, color: '#64748B', margin: 0 }}>
-              Masukkan kode akses bagian untuk masuk
+              Masuk otomatis melalui link dari bot Telegram
             </p>
           </div>
 
-          <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4, color: '#334155' }}>
-                Nama Kamu (Opsional)
-              </label>
-              <input
-                className="p-input"
-                value={nameInput}
-                onChange={(e) => setNameInput(e.target.value)}
-                placeholder="Contoh: Budi"
-                autoComplete="name"
-              />
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4, color: '#334155' }}>
-                Kode Akses
-              </label>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <input
-                  className="p-input"
-                  type={showCode ? 'text' : 'password'}
-                  value={codeInput}
-                  onChange={(e) => setCodeInput(e.target.value)}
-                  placeholder="Masukkan kode akses"
-                  autoComplete="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  required
-                />
-                <button
-                  type="button"
-                  className="p-btn p-btn-outline"
-                  style={{ padding: '0 12px', fontSize: 12, flexShrink: 0 }}
-                  onClick={() => setShowCode((v) => !v)}
-                >
-                  {showCode ? 'Tutup' : 'Lihat'}
-                </button>
-              </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div
+              style={{
+                padding: '14px 16px',
+                borderRadius: 14,
+                background: '#EFF6FF',
+                border: '1px solid #BFDBFE',
+                color: '#1E3A8A',
+                fontSize: 13,
+                lineHeight: 1.55,
+                textAlign: 'center',
+              }}
+            >
+              Ketik <strong>/start</strong> di bot Telegram untuk mendapatkan link masuk otomatis sesuai hak aksesmu (tanpa perlu mengetik kode akses).
             </div>
 
             {loginError && (
@@ -425,14 +381,15 @@ export default function HomePage() {
               </div>
             )}
 
-            <button
-              type="submit"
+            <a
+              href="https://t.me/duit_pwd_bot"
+              target="_blank"
+              rel="noopener noreferrer"
               className="p-btn p-btn-primary"
-              style={{ width: '100%', padding: '12px 16px', fontSize: 15 }}
-              disabled={loginBusy}
+              style={{ width: '100%', padding: '12px 16px', fontSize: 15, textDecoration: 'none' }}
             >
-              {loginBusy ? 'Memeriksa Akses...' : 'Masuk'}
-            </button>
+              🤖 Buka Bot Telegram
+            </a>
 
             {installPrompt && (
               <button
@@ -444,11 +401,7 @@ export default function HomePage() {
                 📲 Install Aplikasi ke HP / Desktop
               </button>
             )}
-          </form>
-
-          <p style={{ textAlign: 'center', fontSize: 12, color: '#64748B', margin: '16px 0 0' }}>
-            Kode akses hanya dapat dilihat melalui bot Telegram (<code style={{ fontWeight: 600 }}>/kodeakses</code>)
-          </p>
+          </div>
         </section>
       </div>
     );

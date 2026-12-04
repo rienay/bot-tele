@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'crypto';
-export type WebRoleKey = 'bendahara' | 'dkc' | 'cyber' | 'paspanca' | 'ubaloka' | 'unpasa';
+export type WebRoleKey = 'semua' | 'bendahara' | 'dkc' | 'cyber' | 'paspanca' | 'ubaloka' | 'unpasa';
 
 export interface RoleTheme {
   id: string;
@@ -31,6 +31,30 @@ export interface WebRoleConfig {
 }
 
 export const WEB_ROLES: Record<WebRoleKey, WebRoleConfig> = {
+  semua: {
+    key: 'semua',
+    label: 'Akses Semua (Admin)',
+    shortLabel: 'Semua',
+    subtitle: 'Akses penuh keuangan, kas, inventaris & persuratan',
+    theme: {
+      id: 'blue',
+      primary: '#1D4ED8',
+      primaryDark: '#1E40AF',
+      primarySoft: '#EFF6FF',
+      border: '#BFDBFE',
+      bgPage: '#F8FAFC',
+      textHeadline: '#0F172A',
+      badgeBg: '#DBEAFE',
+      badgeText: '#1E40AF',
+    },
+    permissions: {
+      finance: true,
+      kas: true,
+      inventaris: true,
+      surat: true,
+      unitOnly: null,
+    },
+  },
   bendahara: {
     key: 'bendahara',
     label: 'Bendahara',
@@ -57,8 +81,8 @@ export const WEB_ROLES: Record<WebRoleKey, WebRoleConfig> = {
   },
   dkc: {
     key: 'dkc',
-    label: 'DKC Cilacap',
-    shortLabel: 'DKC',
+    label: 'Sekretaris (DKC)',
+    shortLabel: 'Sekretaris',
     subtitle: 'Inventaris semua unit & arsip persuratan',
     theme: {
       id: 'green',
@@ -178,6 +202,7 @@ export const WEB_ROLES: Record<WebRoleKey, WebRoleConfig> = {
 };
 
 const ENV_CODE_VAR: Record<WebRoleKey, string> = {
+  semua: 'WEB_ACCESS_SEMUA',
   bendahara: 'WEB_ACCESS_BENDAHARA',
   dkc: 'WEB_ACCESS_DKC',
   cyber: 'WEB_ACCESS_CYBER',
@@ -186,12 +211,34 @@ const ENV_CODE_VAR: Record<WebRoleKey, string> = {
   unpasa: 'WEB_ACCESS_UNPASA',
 };
 
-/** Daftar kode akses sebuah role (dari env, dipisah koma). Tanpa nilai bawaan. */
+const DEFAULT_ACCESS_CODES: Record<WebRoleKey, string[]> = {
+  semua: ['semua', 'admin'],
+  bendahara: ['bendahara'],
+  dkc: ['sekretaris', 'dkc'],
+  cyber: ['cyber', 'cyji'],
+  paspanca: ['paspanca'],
+  ubaloka: ['ubaloka'],
+  unpasa: ['unpasa'],
+};
+
+export function mapTelegramRoleToWebRole(role: string | null | undefined): WebRoleKey {
+  const r = String(role || '').trim().toLowerCase();
+  if (r === 'admin' || r === 'semua') return 'semua';
+  if (r === 'inventaris' || r === 'unit') return 'dkc';
+  if (r === 'cyber' || r === 'cyji') return 'cyber';
+  if (r === 'paspanca') return 'paspanca';
+  if (r === 'ubaloka') return 'ubaloka';
+  if (r === 'unpasa') return 'unpasa';
+  return 'bendahara';
+}
+
+/** Daftar kode akses sebuah role (dari env, atau nama default jika env kosong). */
 export function getAccessCodes(key: WebRoleKey): string[] {
-  return String(process.env[ENV_CODE_VAR[key]] || '')
+  const raw = String(process.env[ENV_CODE_VAR[key]] || '')
     .split(',')
     .map((c) => c.trim())
     .filter(Boolean);
+  return raw.length > 0 ? raw : DEFAULT_ACCESS_CODES[key];
 }
 
 function sha(value: string): Buffer {
