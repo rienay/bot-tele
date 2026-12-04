@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getRoleConfig, WebRoleConfig } from './webAuth';
 import { readSession, SessionPayload } from './session';
 
-export type Need = 'any' | 'finance' | 'kas' | 'inventaris' | 'surat';
+export type Need = 'any' | 'finance' | 'kas' | 'kasEdit' | 'inventaris' | 'surat';
 
 export type AuthResult =
   | { ok: true; session: SessionPayload; config: WebRoleConfig }

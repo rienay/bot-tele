@@ -20,7 +20,13 @@ const BULAN_LIST = [
   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
 ];
 
-export default function KasPanel({ refreshTrigger = 0 }: { refreshTrigger?: number }) {
+export default function KasPanel({
+  readOnly = false,
+  refreshTrigger = 0,
+}: {
+  readOnly?: boolean;
+  refreshTrigger?: number;
+}) {
   const now = new Date();
   const [bulan, setBulan] = useState(BULAN_LIST[now.getMonth()]);
   const [tahun, setTahun] = useState(now.getFullYear());
@@ -174,15 +180,21 @@ export default function KasPanel({ refreshTrigger = 0 }: { refreshTrigger?: numb
                     <div style={{ fontWeight: 700, fontSize: 14 }}>{item.nama}</div>
                     <div style={{ fontSize: 12, color: '#64748B' }}>{item.jabatan}</div>
                   </div>
-                  <button
-                    type="button"
-                    className="p-btn p-btn-primary"
-                    style={{ padding: '6px 12px', fontSize: 12 }}
-                    disabled={busyNama === item.nama}
-                    onClick={() => bayarKas(item.nama)}
-                  >
-                    {busyNama === item.nama ? 'Menyimpan...' : 'Tandai Lunas'}
-                  </button>
+                  {readOnly ? (
+                    <span className="p-badge" style={{ background: '#FEE2E2', color: '#991B1B' }}>
+                      Belum Bayar
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="p-btn p-btn-primary"
+                      style={{ padding: '6px 12px', fontSize: 12 }}
+                      disabled={busyNama === item.nama}
+                      onClick={() => bayarKas(item.nama)}
+                    >
+                      {busyNama === item.nama ? 'Menyimpan...' : 'Tandai Lunas'}
+                    </button>
+                  )}
                 </div>
               ))}
             </div>
@@ -228,30 +240,32 @@ export default function KasPanel({ refreshTrigger = 0 }: { refreshTrigger?: numb
         </div>
       </div>
 
-      {/* Tambah Anggota */}
-      <div className="p-card">
-        <h3 style={{ margin: '0 0 10px', fontSize: 15 }}>Tambah Anggota Kas Baru</h3>
-        <form onSubmit={tambahAnggota} style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-          <input
-            className="p-input"
-            style={{ flex: '1 1 200px' }}
-            placeholder="Nama anggota"
-            value={newNama}
-            onChange={(e) => setNewNama(e.target.value)}
-            required
-          />
-          <input
-            className="p-input"
-            style={{ flex: '1 1 160px' }}
-            placeholder="Jabatan (cth: Anggota)"
-            value={newJabatan}
-            onChange={(e) => setNewJabatan(e.target.value)}
-          />
-          <button type="submit" className="p-btn p-btn-primary" disabled={busyNama === '__add__'}>
-            {busyNama === '__add__' ? 'Menambah...' : '+ Tambah Anggota'}
-          </button>
-        </form>
-      </div>
+      {/* Tambah Anggota (Hanya Bendahara / Admin) */}
+      {!readOnly && (
+        <div className="p-card">
+          <h3 style={{ margin: '0 0 10px', fontSize: 15 }}>Tambah Anggota Kas Baru</h3>
+          <form onSubmit={tambahAnggota} style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+            <input
+              className="p-input"
+              style={{ flex: '1 1 200px' }}
+              placeholder="Nama anggota"
+              value={newNama}
+              onChange={(e) => setNewNama(e.target.value)}
+              required
+            />
+            <input
+              className="p-input"
+              style={{ flex: '1 1 160px' }}
+              placeholder="Jabatan (cth: Anggota)"
+              value={newJabatan}
+              onChange={(e) => setNewJabatan(e.target.value)}
+            />
+            <button type="submit" className="p-btn p-btn-primary" disabled={busyNama === '__add__'}>
+              {busyNama === '__add__' ? 'Menambah...' : '+ Tambah Anggota'}
+            </button>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

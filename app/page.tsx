@@ -716,7 +716,7 @@ export default function HomePage() {
         )}
 
         {activeTab === 'kas' && roleConfig.permissions.kas && (
-          <KasPanel refreshTrigger={kasRefresh} />
+          <KasPanel readOnly={!roleConfig.permissions.kasEdit} refreshTrigger={kasRefresh} />
         )}
 
         {activeTab === 'inventaris' && roleConfig.permissions.inventaris && (

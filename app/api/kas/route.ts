@@ -48,7 +48,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const auth = authorize(request, 'kas');
+    const auth = authorize(request, 'kasEdit');
     if (!auth.ok) return auth.response;
 
     const body = await request.json();

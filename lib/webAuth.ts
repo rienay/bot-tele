@@ -16,6 +16,7 @@ export interface RoleTheme {
 export interface WebRolePermissions {
   finance: boolean;
   kas: boolean;
+  kasEdit: boolean;
   inventaris: boolean;
   surat: boolean;
   unitOnly: 'CYJI' | 'Paspanca' | 'Ubaloka' | 'UNPASA' | null;
@@ -50,6 +51,7 @@ export const WEB_ROLES: Record<WebRoleKey, WebRoleConfig> = {
     permissions: {
       finance: true,
       kas: true,
+      kasEdit: true,
       inventaris: true,
       surat: true,
       unitOnly: null,
@@ -74,6 +76,7 @@ export const WEB_ROLES: Record<WebRoleKey, WebRoleConfig> = {
     permissions: {
       finance: true,
       kas: true,
+      kasEdit: true,
       inventaris: false,
       surat: false,
       unitOnly: null,
@@ -97,7 +100,8 @@ export const WEB_ROLES: Record<WebRoleKey, WebRoleConfig> = {
     },
     permissions: {
       finance: false,
-      kas: false,
+      kas: true,
+      kasEdit: false,
       inventaris: true,
       surat: true,
       unitOnly: null,
@@ -121,7 +125,8 @@ export const WEB_ROLES: Record<WebRoleKey, WebRoleConfig> = {
     },
     permissions: {
       finance: false,
-      kas: false,
+      kas: true,
+      kasEdit: false,
       inventaris: true,
       surat: false,
       unitOnly: 'CYJI',
@@ -145,7 +150,8 @@ export const WEB_ROLES: Record<WebRoleKey, WebRoleConfig> = {
     },
     permissions: {
       finance: false,
-      kas: false,
+      kas: true,
+      kasEdit: false,
       inventaris: true,
       surat: false,
       unitOnly: 'Paspanca',
@@ -169,7 +175,8 @@ export const WEB_ROLES: Record<WebRoleKey, WebRoleConfig> = {
     },
     permissions: {
       finance: false,
-      kas: false,
+      kas: true,
+      kasEdit: false,
       inventaris: true,
       surat: false,
       unitOnly: 'Ubaloka',
@@ -193,7 +200,8 @@ export const WEB_ROLES: Record<WebRoleKey, WebRoleConfig> = {
     },
     permissions: {
       finance: false,
-      kas: false,
+      kas: true,
+      kasEdit: false,
       inventaris: true,
       surat: false,
       unitOnly: 'UNPASA',
