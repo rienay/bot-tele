@@ -124,6 +124,28 @@ export default function KasPanel({
     }
   };
 
+  const nonaktifkanAnggota = async (nama: string) => {
+    if (readOnly) return;
+    if (!window.confirm(`Nonaktifkan "${nama}" dari daftar kas aktif?`)) return;
+    setBusyKey(`__del__${nama}`);
+    setMsg(null);
+    try {
+      const res = await fetch('/api/kas', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'ubah_status', nama, status: 'Nonaktif' }),
+      });
+      const json = await res.json();
+      if (!json.success) throw new Error(json.message || json.error);
+      setMsg(`✅ ${json.message}`);
+      await loadKas();
+    } catch (err: any) {
+      setMsg(`❌ ${err?.message || 'Gagal menonaktifkan anggota'}`);
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
   const mx = data?.matrix;
   const rows = mx?.rows || [];
 
@@ -239,6 +261,7 @@ export default function KasPanel({
                   </th>
                 ))}
                 <th style={{ textAlign: 'right', whiteSpace: 'nowrap', minWidth: 96 }}>Kas Kurang</th>
+                {!readOnly && <th style={{ textAlign: 'center', width: 56 }}>Aksi</th>}
               </tr>
             </thead>
             <tbody>
@@ -325,6 +348,28 @@ export default function KasPanel({
                         </span>
                       )}
                     </td>
+                    {!readOnly && (
+                      <td style={{ textAlign: 'center', padding: '6px 8px' }}>
+                        <button
+                          type="button"
+                          onClick={() => nonaktifkanAnggota(r.nama)}
+                          disabled={busyKey !== null}
+                          title={`Nonaktifkan ${r.nama}`}
+                          style={{
+                            background: 'none',
+                            border: '1px solid #FECACA',
+                            color: '#B91C1C',
+                            borderRadius: 6,
+                            padding: '3px 7px',
+                            fontSize: 11,
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Hapus
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))
               )}
