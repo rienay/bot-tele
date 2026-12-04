@@ -7,9 +7,10 @@ import FinancePanel from './components/FinancePanel';
 import KasPanel from './components/KasPanel';
 import InventarisPanel from './components/InventarisPanel';
 import SuratPanel from './components/SuratPanel';
+import CariSuratPanel from './components/CariSuratPanel';
 import ChatBotPanel from './components/ChatBotPanel';
 
-type MenuTab = 'keuangan' | 'kas' | 'inventaris' | 'surat' | 'sppd' | 'notadinas' | 'chatbot';
+type MenuTab = 'keuangan' | 'kas' | 'inventaris' | 'surat' | 'sppd' | 'notadinas' | 'carisurat' | 'chatbot';
 
 interface StoredSession {
   role: WebRoleKey;
@@ -17,7 +18,7 @@ interface StoredSession {
 }
 
 
-type IconName = 'wallet' | 'coins' | 'box' | 'mail' | 'chat' | 'menu' | 'close' | 'logout' | 'download';
+type IconName = 'wallet' | 'coins' | 'box' | 'mail' | 'search' | 'chat' | 'menu' | 'close' | 'logout' | 'download';
 
 const ICON_PATHS: Record<IconName, React.ReactNode> = {
   wallet: (
@@ -44,6 +45,12 @@ const ICON_PATHS: Record<IconName, React.ReactNode> = {
     <>
       <rect x="3" y="5" width="18" height="14" rx="2" />
       <path d="m3 7 9 6 9-6" />
+    </>
+  ),
+  search: (
+    <>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
     </>
   ),
   chat: <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z" />,
@@ -89,6 +96,7 @@ const MENU_ICON: Record<MenuTab, IconName> = {
   surat: 'mail',
   sppd: 'mail',
   notadinas: 'mail',
+  carisurat: 'search',
   chatbot: 'chat',
 };
 
@@ -518,6 +526,7 @@ export default function HomePage() {
     menuItems.push({ id: 'surat', label: 'Persuratan', desc: 'Arsip surat masuk & keluar' });
     menuItems.push({ id: 'sppd', label: 'SPPD', desc: 'Arsip surat perjalanan dinas' });
     menuItems.push({ id: 'notadinas', label: 'Nota Dinas', desc: 'Arsip nota dinas internal' });
+    menuItems.push({ id: 'carisurat', label: 'Cari Surat', desc: 'Cari arsip & berkas Google Drive' });
   }
   menuItems.push({ id: 'chatbot', label: 'Chat Bot', desc: 'Asisten AI untuk catat cepat' });
 
@@ -737,6 +746,8 @@ export default function HomePage() {
         {activeTab === 'notadinas' && roleConfig.permissions.surat && (
           <SuratPanel key="notadinas" mode="Nota Dinas" userName={session.userName} refreshTrigger={suratRefresh} />
         )}
+
+        {activeTab === 'carisurat' && roleConfig.permissions.surat && <CariSuratPanel />}
 
         {activeTab === 'chatbot' && (
           <ChatBotPanel
