@@ -9,7 +9,7 @@ import InventarisPanel from './components/InventarisPanel';
 import SuratPanel from './components/SuratPanel';
 import ChatBotPanel from './components/ChatBotPanel';
 
-type MenuTab = 'keuangan' | 'kas' | 'inventaris' | 'surat' | 'chatbot';
+type MenuTab = 'keuangan' | 'kas' | 'inventaris' | 'surat' | 'sppd' | 'notadinas' | 'chatbot';
 
 interface StoredSession {
   role: WebRoleKey;
@@ -87,6 +87,8 @@ const MENU_ICON: Record<MenuTab, IconName> = {
   kas: 'coins',
   inventaris: 'box',
   surat: 'mail',
+  sppd: 'mail',
+  notadinas: 'mail',
   chatbot: 'chat',
 };
 
@@ -436,6 +438,8 @@ export default function HomePage() {
   }
   if (roleConfig.permissions.surat) {
     menuItems.push({ id: 'surat', label: 'Persuratan', desc: 'Arsip surat masuk & keluar' });
+    menuItems.push({ id: 'sppd', label: 'SPPD', desc: 'Arsip surat perjalanan dinas' });
+    menuItems.push({ id: 'notadinas', label: 'Nota Dinas', desc: 'Arsip nota dinas internal' });
   }
   menuItems.push({ id: 'chatbot', label: 'Chat Bot', desc: 'Asisten AI untuk catat cepat' });
 
@@ -645,7 +649,15 @@ export default function HomePage() {
         )}
 
         {activeTab === 'surat' && roleConfig.permissions.surat && (
-          <SuratPanel userName={session.userName} refreshTrigger={suratRefresh} />
+          <SuratPanel key="surat" mode="Surat" userName={session.userName} refreshTrigger={suratRefresh} />
+        )}
+
+        {activeTab === 'sppd' && roleConfig.permissions.surat && (
+          <SuratPanel key="sppd" mode="SPPD" userName={session.userName} refreshTrigger={suratRefresh} />
+        )}
+
+        {activeTab === 'notadinas' && roleConfig.permissions.surat && (
+          <SuratPanel key="notadinas" mode="Nota Dinas" userName={session.userName} refreshTrigger={suratRefresh} />
         )}
 
         {activeTab === 'chatbot' && (

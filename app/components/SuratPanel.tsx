@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 
 interface SuratItem {
   kodeArsip: string;
-  jenis: 'Surat Masuk' | 'Surat Keluar';
+  jenis: 'Surat Masuk' | 'Surat Keluar' | 'SPPD' | 'Nota Dinas';
   nomorSurat: string;
   tanggalSurat: string;
   pengirim: string;
@@ -20,16 +20,19 @@ const KATEGORI = ['Undangan', 'Permohonan', 'Pemberitahuan', 'Mandat / Tugas', '
 const SIFAT = ['Biasa', 'Penting', 'Segera', 'Sangat Segera', 'Rahasia'];
 
 export default function SuratPanel({
+  mode = 'Surat',
   userName = 'Staff DKC',
   refreshTrigger = 0,
 }: {
+  mode?: 'Surat' | 'SPPD' | 'Nota Dinas';
   userName?: string;
   refreshTrigger?: number;
 }) {
+  const isFixedMode = mode === 'SPPD' || mode === 'Nota Dinas';
   const [items, setItems] = useState<SuratItem[]>([]);
   const [stats, setStats] = useState({ totalSurat: 0, totalMasuk: 0, totalKeluar: 0, totalPenting: 0 });
   const [loading, setLoading] = useState(true);
-  const [jenisFilter, setJenisFilter] = useState('Semua');
+  const [jenisFilter, setJenisFilter] = useState(isFixedMode ? mode : 'Semua');
   const [search, setSearch] = useState('');
   const [showAdd, setShowAdd] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -37,7 +40,9 @@ export default function SuratPanel({
   const [msg, setMsg] = useState<string | null>(null);
 
   // Form
-  const [jenis, setJenis] = useState<'Surat Masuk' | 'Surat Keluar'>('Surat Masuk');
+  const [jenis, setJenis] = useState<'Surat Masuk' | 'Surat Keluar' | 'SPPD' | 'Nota Dinas'>(
+    isFixedMode ? mode : 'Surat Masuk'
+  );
   const [nomorSurat, setNomorSurat] = useState('');
   const [tanggalSurat, setTanggalSurat] = useState(() => new Date().toISOString().slice(0, 10));
   const [pengirim, setPengirim] = useState('');
@@ -94,7 +99,7 @@ export default function SuratPanel({
       if (json.fileUrl) setBerkas(json.fileUrl);
       if (json.parsed) {
         const p = json.parsed;
-        if (p.jenis) setJenis(p.jenis);
+        if (!isFixedMode && p.jenis) setJenis(p.jenis);
         if (p.nomorSurat) setNomorSurat(p.nomorSurat);
         if (p.tanggalSurat) setTanggalSurat(p.tanggalSurat);
         if (p.pengirim) setPengirim(p.pengirim);
@@ -164,11 +169,15 @@ export default function SuratPanel({
       {/* Action Bar */}
       <div className="p-toolbar">
         <div className="p-toolbar-filters">
-          <select className="p-select" style={{ width: 'auto', fontWeight: 600 }} value={jenisFilter} onChange={(e) => setJenisFilter(e.target.value)}>
-            <option value="Semua">Semua Surat</option>
-            <option value="Surat Masuk">Surat Masuk</option>
-            <option value="Surat Keluar">Surat Keluar</option>
-          </select>
+          {!isFixedMode && (
+            <select className="p-select" style={{ width: 'auto', fontWeight: 600 }} value={jenisFilter} onChange={(e) => setJenisFilter(e.target.value)}>
+              <option value="Semua">Semua Surat</option>
+              <option value="Surat Masuk">Surat Masuk</option>
+              <option value="Surat Keluar">Surat Keluar</option>
+              <option value="SPPD">SPPD</option>
+              <option value="Nota Dinas">Nota Dinas</option>
+            </select>
+          )}
           <button type="button" className="p-btn p-btn-outline" onClick={loadData} disabled={loading}>
             {loading ? 'Memuat...' : '↻ Segarkan'}
           </button>
@@ -195,7 +204,7 @@ export default function SuratPanel({
             className="p-btn p-btn-primary p-toolbar-cta"
             onClick={() => cameraInputRef.current?.click()}
           >
-            📷 Scan / Catat Surat
+            📷 Scan / Catat {isFixedMode ? mode : 'Surat'}
           </button>
           <button
             type="button"
@@ -416,10 +425,16 @@ export default function SuratPanel({
               <div className="p-grid-2">
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600 }}>Jenis Surat</label>
-                  <select className="p-select" value={jenis} onChange={(e) => setJenis(e.target.value as any)}>
-                    <option value="Surat Masuk">Surat Masuk</option>
-                    <option value="Surat Keluar">Surat Keluar</option>
-                  </select>
+                  {isFixedMode ? (
+                    <input className="p-input" value={mode} disabled />
+                  ) : (
+                    <select className="p-select" value={jenis} onChange={(e) => setJenis(e.target.value as any)}>
+                      <option value="Surat Masuk">Surat Masuk</option>
+                      <option value="Surat Keluar">Surat Keluar</option>
+                      <option value="SPPD">SPPD</option>
+                      <option value="Nota Dinas">Nota Dinas</option>
+                    </select>
+                  )}
                 </div>
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600 }}>Tanggal Surat</label>

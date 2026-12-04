@@ -129,7 +129,14 @@ export async function POST(request: Request) {
       if (file && file.size > 0) {
         const arrayBuffer = await file.arrayBuffer();
         const buffer = Buffer.from(arrayBuffer);
-        const prefix = jenis === 'Surat Keluar' ? 'keluar' : 'masuk';
+        const prefix =
+          jenis === 'Surat Keluar'
+            ? 'keluar'
+            : jenis === 'SPPD'
+              ? 'sppd'
+              : jenis === 'Nota Dinas'
+                ? 'notadinas'
+                : 'masuk';
         const ext = file.name.split('.').pop() || 'pdf';
         const fileName = `surat_${prefix}_${Date.now()}.${ext}`;
 

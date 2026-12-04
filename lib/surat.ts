@@ -22,7 +22,7 @@ export const HEADER_SURAT = [
   'PIC',
 ];
 
-export type JenisSurat = 'Surat Masuk' | 'Surat Keluar';
+export type JenisSurat = 'Surat Masuk' | 'Surat Keluar' | 'SPPD' | 'Nota Dinas';
 
 export type SifatSurat =
   | 'Biasa'
@@ -246,7 +246,14 @@ export async function getAllSurat(): Promise<SuratItem[]> {
  */
 export async function generateNextSuratCode(jenis: JenisSurat): Promise<string> {
   const all = await getAllSurat();
-  const prefix = jenis === 'Surat Keluar' ? 'SK' : 'SM';
+  const prefix =
+    jenis === 'Surat Keluar'
+      ? 'SK'
+      : jenis === 'SPPD'
+        ? 'SPPD'
+        : jenis === 'Nota Dinas'
+          ? 'ND'
+          : 'SM';
 
   const existingNums: number[] = [];
   const regex = new RegExp(`^${prefix}-(\\d+)`, 'i');
@@ -407,7 +414,7 @@ export interface SuratSearchResult {
   id: string;
   source: 'sheet' | 'drive';
   kodeArsip?: string;
-  jenis: 'Surat Masuk' | 'Surat Keluar' | 'Berkas Drive';
+  jenis: JenisSurat | 'Berkas Drive';
   nomorSurat: string;
   tanggalSurat: string;
   tanggalDiterima?: string;
