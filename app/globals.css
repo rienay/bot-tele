@@ -2288,3 +2288,39 @@ input {
     padding: 8px 10px;
   }
 }
+
+/* Floating Action Button (+) bulat di pojok kanan bawah */
+.p-fab {
+  position: fixed;
+  right: 20px;
+  bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+  z-index: 45;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: radial-gradient(circle at 30% 25%, rgba(255, 255, 255, 0.24), transparent 60%), var(--accent);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 10px 28px -4px rgba(15, 23, 42, 0.35), 0 0 0 1px rgba(15, 23, 42, 0.06);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.p-fab:hover {
+  transform: translateY(-2px) scale(1.03);
+  background: radial-gradient(circle at 30% 25%, rgba(255, 255, 255, 0.28), transparent 60%), var(--accent-dark);
+}
+
+.p-fab:active {
+  transform: scale(0.95);
+}
+
+@media (max-width: 768px) {
+  .portal-main {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+}
