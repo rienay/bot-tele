@@ -125,7 +125,7 @@ export const WEB_ROLES: Record<WebRoleKey, WebRoleConfig> = {
     },
     permissions: {
       finance: false,
-      kas: true,
+      kas: false,
       kasEdit: false,
       inventaris: true,
       surat: false,
@@ -150,7 +150,7 @@ export const WEB_ROLES: Record<WebRoleKey, WebRoleConfig> = {
     },
     permissions: {
       finance: false,
-      kas: true,
+      kas: false,
       kasEdit: false,
       inventaris: true,
       surat: false,
@@ -175,7 +175,7 @@ export const WEB_ROLES: Record<WebRoleKey, WebRoleConfig> = {
     },
     permissions: {
       finance: false,
-      kas: true,
+      kas: false,
       kasEdit: false,
       inventaris: true,
       surat: false,
@@ -200,7 +200,7 @@ export const WEB_ROLES: Record<WebRoleKey, WebRoleConfig> = {
     },
     permissions: {
       finance: false,
-      kas: true,
+      kas: false,
       kasEdit: false,
       inventaris: true,
       surat: false,
