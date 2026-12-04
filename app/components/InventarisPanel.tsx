@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 
 interface InventarisItem {
   kodeBarang: string;
@@ -43,6 +43,16 @@ export default function InventarisPanel({
   const [kondisi, setKondisi] = useState('Baik');
   const [keterangan, setKeterangan] = useState('');
   const [file, setFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+
+  const handleSelectPhoto = (selected: File | null) => {
+    setFile(selected);
+    setPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return selected ? URL.createObjectURL(selected) : null;
+    });
+  };
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -111,7 +121,7 @@ export default function InventarisPanel({
       setNamaBarang('');
       setJumlah('1');
       setKeterangan('');
-      setFile(null);
+      handleSelectPhoto(null);
       setShowAdd(false);
       await loadData();
     } catch (err: any) {
@@ -159,9 +169,40 @@ export default function InventarisPanel({
           </button>
         </div>
 
-        <button type="button" className="p-btn p-btn-primary p-toolbar-cta" onClick={() => setShowAdd(true)}>
-          + Tambah Barang {unitOnly ? `(${unitOnly})` : ''}
-        </button>
+        <input
+          ref={cameraInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          style={{ display: 'none' }}
+          onChange={(e) => {
+            const picked = e.target.files?.[0] || null;
+            e.target.value = '';
+            if (picked) {
+              handleSelectPhoto(picked);
+              setShowAdd(true);
+            }
+          }}
+        />
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="p-btn p-btn-primary p-toolbar-cta"
+            onClick={() => cameraInputRef.current?.click()}
+          >
+            📷 Tambah Barang {unitOnly ? `(${unitOnly})` : ''}
+          </button>
+          <button
+            type="button"
+            className="p-btn p-btn-outline"
+            onClick={() => {
+              handleSelectPhoto(null);
+              setShowAdd(true);
+            }}
+          >
+            Manual
+          </button>
+        </div>
       </div>
 
       {/* Stats */}
@@ -395,7 +436,23 @@ export default function InventarisPanel({
               </div>
               <div>
                 <label style={{ fontSize: 12, fontWeight: 600 }}>Foto Barang (Opsional)</label>
-                <input className="p-input" type="file" accept="image/*" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+                {previewUrl && (
+                  <div style={{ margin: '6px 0 8px' }}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={previewUrl}
+                      alt="Preview Foto Barang"
+                      style={{ width: '100%', maxHeight: 180, objectFit: 'cover', borderRadius: 10, border: '1px solid #E2E8F0' }}
+                    />
+                  </div>
+                )}
+                <input
+                  className="p-input"
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={(e) => handleSelectPhoto(e.target.files?.[0] || null)}
+                />
               </div>
               <button type="submit" className="p-btn p-btn-primary" disabled={busy}>
                 {busy ? 'Menyimpan...' : 'Simpan Barang'}

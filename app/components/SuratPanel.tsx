@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 
 interface SuratItem {
   kodeArsip: string;
@@ -47,6 +47,7 @@ export default function SuratPanel({
   const [sifat, setSifat] = useState('Biasa');
   const [ringkasan, setRingkasan] = useState('');
   const [berkas, setBerkas] = useState('');
+  const cameraInputRef = useRef<HTMLInputElement>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -173,9 +174,37 @@ export default function SuratPanel({
           </button>
         </div>
 
-        <button type="button" className="p-btn p-btn-primary p-toolbar-cta" onClick={() => setShowAdd(true)}>
-          + Catat / Scan Surat
-        </button>
+        <input
+          ref={cameraInputRef}
+          type="file"
+          accept="image/*,.pdf"
+          capture="environment"
+          style={{ display: 'none' }}
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (f) {
+              setShowAdd(true);
+              handleScanFile(f);
+            }
+          }}
+        />
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="p-btn p-btn-primary p-toolbar-cta"
+            onClick={() => cameraInputRef.current?.click()}
+          >
+            📷 Scan / Catat Surat
+          </button>
+          <button
+            type="button"
+            className="p-btn p-btn-outline"
+            onClick={() => setShowAdd(true)}
+          >
+            Manual
+          </button>
+        </div>
       </div>
 
       {/* Stats */}
