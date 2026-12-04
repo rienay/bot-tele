@@ -153,7 +153,7 @@ export default function InventarisPanel({
         </div>
       )}
 
-      {/* Compact Action Row + Filters */}
+      {/* Hidden Camera Input */}
       <input
         ref={cameraInputRef}
         type="file"
@@ -169,37 +169,6 @@ export default function InventarisPanel({
           }
         }}
       />
-
-      <div className="p-action-row">
-        <button
-          type="button"
-          className="p-btn p-btn-primary p-action-main"
-          onClick={() => cameraInputRef.current?.click()}
-        >
-          📷 Tambah Barang {unitOnly ? `(${unitOnly})` : ''}
-        </button>
-        <button
-          type="button"
-          className="p-btn p-btn-outline"
-          onClick={() => {
-            handleSelectPhoto(null);
-            setShowAdd(true);
-          }}
-        >
-          Manual
-        </button>
-        <button
-          type="button"
-          className="p-btn p-btn-outline"
-          style={{ padding: '0 12px' }}
-          onClick={loadData}
-          disabled={loading}
-          aria-label="Segarkan data"
-          title="Segarkan data"
-        >
-          {loading ? '…' : '↻'}
-        </button>
-      </div>
 
       {/* Compact Stats */}
       <div className="p-grid-stats compact-3" style={{ marginBottom: 0 }}>
@@ -217,15 +186,18 @@ export default function InventarisPanel({
         </div>
       </div>
 
-      {/* Search & Filters (Clean, no double card) */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <input
-          className="p-input"
-          placeholder="Cari nama barang atau kode..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <div className="p-grid-2">
+      {/* Unified Clean Toolbar (Desktop: single clean bar, Mobile: stacked neatly) */}
+      <div className="p-toolbar-pro">
+        <div className="p-search-box">
+          <input
+            className="p-input"
+            placeholder="Cari nama barang atau kode..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+
+        <div className="p-filter-group">
           {!unitOnly && (
             <select
               className="p-select"
@@ -255,6 +227,37 @@ export default function InventarisPanel({
             <option value="Semua">Semua Tahun</option>
             {availableYears.map((y) => <option key={y} value={y}>Tahun {y}</option>)}
           </select>
+        </div>
+
+        <div className="p-action-group">
+          <button
+            type="button"
+            className="p-btn p-btn-primary p-action-main"
+            onClick={() => cameraInputRef.current?.click()}
+          >
+            📷 Tambah Barang {unitOnly ? `(${unitOnly})` : ''}
+          </button>
+          <button
+            type="button"
+            className="p-btn p-btn-outline"
+            onClick={() => {
+              handleSelectPhoto(null);
+              setShowAdd(true);
+            }}
+          >
+            Manual
+          </button>
+          <button
+            type="button"
+            className="p-btn p-btn-outline"
+            style={{ padding: '0 12px' }}
+            onClick={loadData}
+            disabled={loading}
+            aria-label="Segarkan data"
+            title="Segarkan data"
+          >
+            {loading ? '…' : '↻'}
+          </button>
         </div>
       </div>
 

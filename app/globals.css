@@ -2216,3 +2216,70 @@ input {
     font-size: 18px;
   }
 }
+
+/* Clean Responsive Toolbar & Filter Bar (Desktop & Mobile) */
+.p-toolbar-pro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.p-toolbar-pro .p-search-box {
+  flex: 1 1 220px;
+  min-width: 180px;
+}
+
+.p-toolbar-pro .p-filter-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.p-toolbar-pro .p-filter-group .p-select {
+  width: auto;
+  min-width: 125px;
+}
+
+.p-toolbar-pro .p-action-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+  .p-toolbar-pro {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .p-toolbar-pro .p-action-group {
+    order: -1;
+    width: 100%;
+  }
+
+  .p-toolbar-pro .p-action-group .p-action-main {
+    flex: 1;
+  }
+
+  .p-toolbar-pro .p-search-box {
+    flex: 1 1 auto;
+    width: 100%;
+  }
+
+  .p-toolbar-pro .p-filter-group {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+    width: 100%;
+  }
+
+  .p-toolbar-pro .p-filter-group .p-select {
+    width: 100%;
+    min-width: 0;
+    font-size: 13px;
+    padding: 8px 10px;
+  }
+}

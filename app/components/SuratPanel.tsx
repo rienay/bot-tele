@@ -186,7 +186,7 @@ export default function SuratPanel({
         </div>
       )}
 
-      {/* Compact Action Row */}
+      {/* Hidden Camera Input */}
       <input
         ref={cameraInputRef}
         type="file"
@@ -202,34 +202,6 @@ export default function SuratPanel({
           }
         }}
       />
-
-      <div className="p-action-row">
-        <button
-          type="button"
-          className="p-btn p-btn-primary p-action-main"
-          onClick={() => cameraInputRef.current?.click()}
-        >
-          📷 Scan / Catat {isFixedMode ? mode : 'Surat'}
-        </button>
-        <button
-          type="button"
-          className="p-btn p-btn-outline"
-          onClick={() => setShowAdd(true)}
-        >
-          Manual
-        </button>
-        <button
-          type="button"
-          className="p-btn p-btn-outline"
-          style={{ padding: '0 12px' }}
-          onClick={loadData}
-          disabled={loading}
-          aria-label="Segarkan data"
-          title="Segarkan data"
-        >
-          {loading ? '…' : '↻'}
-        </button>
-      </div>
 
       {/* Compact Stats */}
       <div className="p-grid-stats compact-3" style={{ marginBottom: 0 }}>
@@ -254,15 +226,18 @@ export default function SuratPanel({
         </div>
       </div>
 
-      {/* Search & Filter (Clean, no double card) */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <input
-          className="p-input"
-          placeholder="Cari perihal, nomor surat, atau pengirim..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <div className={isFixedMode ? undefined : 'p-grid-2'}>
+      {/* Unified Clean Toolbar (Desktop: single clean bar, Mobile: stacked neatly) */}
+      <div className="p-toolbar-pro">
+        <div className="p-search-box">
+          <input
+            className="p-input"
+            placeholder="Cari perihal, nomor surat, atau pengirim..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+
+        <div className="p-filter-group">
           {!isFixedMode && (
             <select className="p-select" style={{ fontWeight: 600 }} value={jenisFilter} onChange={(e) => setJenisFilter(e.target.value)}>
               <option value="Semua">Semua Jenis Surat</option>
@@ -278,6 +253,34 @@ export default function SuratPanel({
               <option key={y} value={y}>Tahun {y}</option>
             ))}
           </select>
+        </div>
+
+        <div className="p-action-group">
+          <button
+            type="button"
+            className="p-btn p-btn-primary p-action-main"
+            onClick={() => cameraInputRef.current?.click()}
+          >
+            📷 Scan / Catat {isFixedMode ? mode : 'Surat'}
+          </button>
+          <button
+            type="button"
+            className="p-btn p-btn-outline"
+            onClick={() => setShowAdd(true)}
+          >
+            Manual
+          </button>
+          <button
+            type="button"
+            className="p-btn p-btn-outline"
+            style={{ padding: '0 12px' }}
+            onClick={loadData}
+            disabled={loading}
+            aria-label="Segarkan data"
+            title="Segarkan data"
+          >
+            {loading ? '…' : '↻'}
+          </button>
         </div>
       </div>
 
