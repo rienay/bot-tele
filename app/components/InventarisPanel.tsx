@@ -205,9 +205,9 @@ export default function InventarisPanel({
               value={unitFilter}
               onChange={(e) => setUnitFilter(e.target.value)}
             >
-              <option value="Semua">Semua Unit</option>
+              <option value="Semua">Unit</option>
               {UNITS.map((u) => (
-                <option key={u} value={u}>{u === 'CYJI' ? 'CYJI (Cyber)' : u}</option>
+                <option key={u} value={u}>{u === 'CYJI' ? 'CYJI' : u}</option>
               ))}
             </select>
           )}
@@ -216,7 +216,7 @@ export default function InventarisPanel({
             value={kondisiFilter}
             onChange={(e) => setKondisiFilter(e.target.value)}
           >
-            <option value="Semua">Semua Kondisi</option>
+            <option value="Semua">Kondisi</option>
             {KONDISI_LIST.map((k) => <option key={k} value={k}>{k}</option>)}
           </select>
           <select
@@ -224,8 +224,8 @@ export default function InventarisPanel({
             value={tahunFilter}
             onChange={(e) => setTahunFilter(e.target.value)}
           >
-            <option value="Semua">Semua Tahun</option>
-            {availableYears.map((y) => <option key={y} value={y}>Tahun {y}</option>)}
+            <option value="Semua">Tahun</option>
+            {availableYears.map((y) => <option key={y} value={y}>{y}</option>)}
           </select>
         </div>
 

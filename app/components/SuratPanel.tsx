@@ -240,7 +240,7 @@ export default function SuratPanel({
         <div className="p-filter-group">
           {!isFixedMode && (
             <select className="p-select" style={{ fontWeight: 600 }} value={jenisFilter} onChange={(e) => setJenisFilter(e.target.value)}>
-              <option value="Semua">Semua Jenis Surat</option>
+              <option value="Semua">Jenis</option>
               <option value="Surat Masuk">Surat Masuk</option>
               <option value="Surat Keluar">Surat Keluar</option>
               <option value="SPPD">SPPD</option>
@@ -248,9 +248,9 @@ export default function SuratPanel({
             </select>
           )}
           <select className="p-select" style={{ fontWeight: 600 }} value={tahunFilter} onChange={(e) => setTahunFilter(e.target.value)}>
-            <option value="Semua">Semua Tahun</option>
+            <option value="Semua">Tahun</option>
             {availableYears.map((y) => (
-              <option key={y} value={y}>Tahun {y}</option>
+              <option key={y} value={y}>{y}</option>
             ))}
           </select>
         </div>

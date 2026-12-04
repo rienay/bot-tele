@@ -2277,15 +2277,18 @@ input {
 
   .p-toolbar-pro .p-filter-group {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+    gap: 6px;
     width: 100%;
   }
 
   .p-toolbar-pro .p-filter-group .p-select {
     width: 100%;
     min-width: 0;
-    font-size: 13px;
-    padding: 8px 10px;
+    font-size: 12px;
+    padding: 6px 8px;
+    min-height: 36px;
+    border-radius: 9px;
   }
 }
 
