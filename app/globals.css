@@ -2198,8 +2198,12 @@ input {
     gap: 8px;
   }
 
+  .p-grid-stats.compact-3 .p-stat-card.highlight {
+    grid-column: auto;
+  }
+
   .p-grid-stats.compact-3 .p-stat-card {
-    padding: 10px 10px;
+    padding: 10px 8px;
     border-radius: 12px;
     text-align: center;
   }
@@ -2212,7 +2216,8 @@ input {
     text-overflow: ellipsis;
   }
 
-  .p-grid-stats.compact-3 .p-stat-value {
+  .p-grid-stats.compact-3 .p-stat-value,
+  .p-grid-stats.compact-3 .p-stat-card.highlight .p-stat-value {
     font-size: 18px;
   }
 }
