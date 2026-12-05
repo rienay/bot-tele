@@ -14,6 +14,7 @@ interface AgendaItem {
   status: 'Terjadwal' | 'Selesai';
   notulen: string;
   berkas?: string;
+  dokumentasi?: string;
 }
 
 export default function AgendaPanel({
@@ -42,6 +43,8 @@ export default function AgendaPanel({
   const [notulen, setNotulen] = useState('');
   const [berkasUrl, setBerkasUrl] = useState('');
   const [berkasFile, setBerkasFile] = useState<File | null>(null);
+  const [dokUrl, setDokUrl] = useState('');
+  const [dokFiles, setDokFiles] = useState<File[]>([]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -94,6 +97,8 @@ export default function AgendaPanel({
     setNotulen('');
     setBerkasUrl('');
     setBerkasFile(null);
+    setDokUrl('');
+    setDokFiles([]);
     setShowModal(true);
   };
 
@@ -108,6 +113,8 @@ export default function AgendaPanel({
     setNotulen(it.notulen || '');
     setBerkasUrl(it.berkas || '');
     setBerkasFile(null);
+    setDokUrl(it.dokumentasi || '');
+    setDokFiles([]);
     setShowModal(true);
   };
 
@@ -131,6 +138,10 @@ export default function AgendaPanel({
       fd.append('berkas', berkasUrl);
       if (berkasFile) {
         fd.append('file', berkasFile);
+      }
+      fd.append('dokumentasi', dokUrl);
+      for (const df of dokFiles) {
+        fd.append('dokumentasiFiles', df);
       }
 
       const res = await fetch('/api/agenda', {
@@ -357,7 +368,7 @@ export default function AgendaPanel({
                 </div>
               </div>
 
-              {(it.notulen || it.berkas) && (
+              {(it.notulen || it.berkas || it.dokumentasi) && (
                 <div
                   style={{
                     marginTop: 12,
@@ -371,20 +382,37 @@ export default function AgendaPanel({
                     lineHeight: 1.5,
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: it.notulen ? 4 : 0 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: it.notulen ? 4 : 0 }}>
                     <span style={{ fontSize: 11, fontWeight: 800, color: '#64748B', textTransform: 'uppercase' }}>
-                      Notulen Rapat
+                      Notulen &amp; Dokumentasi
                     </span>
-                    {it.berkas && (
-                      <a
-                        href={it.berkas}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        style={{ color: 'var(--accent)', fontWeight: 700, fontSize: 12 }}
-                      >
-                        📄 Lihat File Notulen
-                      </a>
-                    )}
+                    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                      {it.berkas && (
+                        <a
+                          href={it.berkas}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ color: 'var(--accent)', fontWeight: 700, fontSize: 12 }}
+                        >
+                          📄 File Notulen
+                        </a>
+                      )}
+                      {it.dokumentasi &&
+                        it.dokumentasi
+                          .split('\n')
+                          .filter(Boolean)
+                          .map((url, idx, arr) => (
+                            <a
+                              key={url + idx}
+                              href={url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{ color: '#047857', fontWeight: 700, fontSize: 12 }}
+                            >
+                              📸 Dokumentasi{arr.length > 1 ? ` ${idx + 1}` : ''}
+                            </a>
+                          ))}
+                    </div>
                   </div>
                   {it.notulen}
                 </div>
@@ -488,6 +516,25 @@ export default function AgendaPanel({
                     <a href={berkasUrl} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)', fontWeight: 700 }}>
                       Lihat File Notulen
                     </a>
+                  </div>
+                ) : null}
+              </div>
+              <div>
+                <label style={{ fontSize: 12, fontWeight: 600 }}>Upload Dokumentasi (Foto / Video - Bisa pilih banyak)</label>
+                <input
+                  className="p-input"
+                  type="file"
+                  accept="image/*,video/*"
+                  multiple
+                  onChange={(e) => setDokFiles(Array.from(e.target.files || []))}
+                />
+                {dokFiles.length > 0 ? (
+                  <div style={{ fontSize: 12, color: '#047857', marginTop: 4, fontWeight: 600 }}>
+                    {dokFiles.length} file dokumentasi dipilih
+                  </div>
+                ) : dokUrl ? (
+                  <div style={{ fontSize: 12, marginTop: 4, color: '#475569' }}>
+                    Sudah ada {dokUrl.split('\n').filter(Boolean).length} dokumentasi terunggah
                   </div>
                 ) : null}
               </div>

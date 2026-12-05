@@ -41,6 +41,7 @@ export async function POST(request: Request) {
     let status: 'Terjadwal' | 'Selesai' = 'Terjadwal';
     let notulen = '';
     let berkas = '';
+    let dokumentasi = '';
 
     if (contentType.includes('multipart/form-data')) {
       const formData = await request.formData();
@@ -52,6 +53,7 @@ export async function POST(request: Request) {
       status = String(formData.get('status') || '') === 'Selesai' ? 'Selesai' : 'Terjadwal';
       notulen = String(formData.get('notulen') || '').trim();
       berkas = String(formData.get('berkas') || '').trim();
+      dokumentasi = String(formData.get('dokumentasi') || '').trim();
 
       const file = formData.get('file') as File | null;
       if (file && file.size > 0) {
@@ -60,6 +62,19 @@ export async function POST(request: Request) {
         const fileName = `notulen_${Date.now()}.${ext}`;
         berkas = (await uploadReceiptToDrive(buffer, fileName, file.type || 'application/octet-stream')) || berkas;
       }
+
+      const dokFiles = formData.getAll('dokumentasiFiles') as File[];
+      const uploadedDok: string[] = dokumentasi ? dokumentasi.split('\n').filter(Boolean) : [];
+      for (let i = 0; i < dokFiles.length; i++) {
+        const df = dokFiles[i];
+        if (!df || df.size <= 0) continue;
+        const buffer = Buffer.from(await df.arrayBuffer());
+        const ext = df.name.split('.').pop() || 'jpg';
+        const fileName = `dokumentasi_${Date.now()}_${i + 1}.${ext}`;
+        const url = await uploadReceiptToDrive(buffer, fileName, df.type || 'image/jpeg');
+        if (url) uploadedDok.push(url);
+      }
+      dokumentasi = uploadedDok.join('\n');
     } else {
       const body = await request.json();
       judul = String(body?.judul || '').trim();
@@ -70,6 +85,7 @@ export async function POST(request: Request) {
       status = body?.status === 'Selesai' ? 'Selesai' : 'Terjadwal';
       notulen = body?.notulen || '';
       berkas = String(body?.berkas || '').trim();
+      dokumentasi = String(body?.dokumentasi || '').trim();
     }
 
     if (!judul || !tanggal) {
@@ -88,6 +104,7 @@ export async function POST(request: Request) {
       status,
       notulen,
       berkas,
+      dokumentasi,
     });
 
     return NextResponse.json({
@@ -124,6 +141,23 @@ export async function PUT(request: Request) {
         const fileName = `notulen_${Date.now()}.${ext}`;
         berkas = (await uploadReceiptToDrive(buffer, fileName, file.type || 'application/octet-stream')) || berkas;
       }
+
+      let dokumentasi = formData.has('dokumentasi') ? String(formData.get('dokumentasi') || '').trim() : undefined;
+      const dokFiles = formData.getAll('dokumentasiFiles') as File[];
+      if (dokFiles.length > 0) {
+        const uploadedDok: string[] = dokumentasi ? dokumentasi.split('\n').filter(Boolean) : [];
+        for (let i = 0; i < dokFiles.length; i++) {
+          const df = dokFiles[i];
+          if (!df || df.size <= 0) continue;
+          const buffer = Buffer.from(await df.arrayBuffer());
+          const ext = df.name.split('.').pop() || 'jpg';
+          const fileName = `dokumentasi_${Date.now()}_${i + 1}.${ext}`;
+          const url = await uploadReceiptToDrive(buffer, fileName, df.type || 'image/jpeg');
+          if (url) uploadedDok.push(url);
+        }
+        dokumentasi = uploadedDok.join('\n');
+      }
+
       payload = {
         judul: formData.has('judul') ? String(formData.get('judul') || '') : undefined,
         tanggal: formData.has('tanggal') ? String(formData.get('tanggal') || '') : undefined,
@@ -137,6 +171,7 @@ export async function PUT(request: Request) {
           : undefined,
         notulen: formData.has('notulen') ? String(formData.get('notulen') || '') : undefined,
         berkas,
+        dokumentasi,
       };
     } else {
       const body = await request.json();
@@ -150,6 +185,7 @@ export async function PUT(request: Request) {
         status: body?.status,
         notulen: body?.notulen,
         berkas: body?.berkas,
+        dokumentasi: body?.dokumentasi,
       };
     }
 

@@ -1,19 +1,11 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { downloadCsv, printReport } from '@/lib/exportReport';
 
 type PiketKategori = 'DKC' | 'Unit';
 
 interface PiketPointAnggota {
   nama: string;
-  unit: string;
-  kategori: PiketKategori;
-  jumlahPiket: number;
-  totalPoin: number;
-}
-
-interface PiketPointUnit {
   unit: string;
   kategori: PiketKategori;
   jumlahPiket: number;
@@ -71,12 +63,7 @@ export default function PoinPanel({
 }: {
   unitOnly?: 'CYJI' | 'Paspanca' | 'Ubaloka' | 'UNPASA' | 'UNPRADA' | null;
 }) {
-  const [mode, setMode] = useState<'anggota' | 'unit'>('anggota');
-  const [kategoriFilter, setKategoriFilter] = useState<'Semua' | PiketKategori>(
-    unitOnly ? 'Unit' : 'Semua'
-  );
   const [byAnggota, setByAnggota] = useState<PiketPointAnggota[]>([]);
-  const [byUnit, setByUnit] = useState<PiketPointUnit[]>([]);
   const [loading, setLoading] = useState(true);
 
   const loadData = useCallback(async () => {
@@ -86,7 +73,6 @@ export default function PoinPanel({
       const json = await res.json();
       if (json.success && json.data?.leaderboard) {
         setByAnggota(json.data.leaderboard.byAnggota || []);
-        setByUnit(json.data.leaderboard.byUnit || []);
       }
     } catch (e) {
       console.error(e);
@@ -100,21 +86,8 @@ export default function PoinPanel({
   }, [loadData]);
 
   const rankedList = useMemo(() => {
-    if (mode === 'unit') {
-      return byUnit
-        .filter((u) => kategoriFilter === 'Semua' || u.kategori === kategoriFilter)
-        .map((u) => ({
-          key: `${u.unit}-${u.kategori}`,
-          title: u.unit,
-          subtitle: `${u.kategori} · ${u.jumlahPiket}x piket`,
-          kategori: u.kategori,
-          unit: u.unit,
-          jumlahPiket: u.jumlahPiket,
-          totalPoin: u.totalPoin,
-        }));
-    }
     return byAnggota
-      .filter((a) => kategoriFilter === 'Semua' || a.kategori === kategoriFilter)
+      .filter((a) => !unitOnly || a.unit === unitOnly)
       .map((a) => ({
         key: `${a.nama}-${a.unit}-${a.kategori}`,
         title: a.nama,
@@ -124,7 +97,7 @@ export default function PoinPanel({
         jumlahPiket: a.jumlahPiket,
         totalPoin: a.totalPoin,
       }));
-  }, [mode, kategoriFilter, byAnggota, byUnit]);
+  }, [byAnggota, unitOnly]);
 
   const top1 = rankedList[0] || null;
   const top2 = rankedList[1] || null;
@@ -132,27 +105,10 @@ export default function PoinPanel({
   const rest = rankedList.slice(3);
 
   const podiumSlots = [
-    { rank: 2, entry: top2, height: 126, stars: '★★', delay: '0s' },
-    { rank: 1, entry: top1, height: 168, stars: '★', delay: '0s' },
-    { rank: 3, entry: top3, height: 98, stars: '★★★', delay: '0s' },
+    { rank: 2, entry: top2, stars: '★★' },
+    { rank: 1, entry: top1, stars: '★' },
+    { rank: 3, entry: top3, stars: '★★★' },
   ];
-
-  const handleExportCsv = () => {
-    downloadCsv(
-      `poin-piket-${mode}-${kategoriFilter.toLowerCase()}.csv`,
-      ['Peringkat', mode === 'unit' ? 'Unit' : 'Nama', 'Kategori', 'Jumlah Piket', 'Total Poin'],
-      rankedList.map((r, i) => [i + 1, r.title, r.kategori, r.jumlahPiket, r.totalPoin])
-    );
-  };
-
-  const handlePrintPdf = () => {
-    printReport({
-      title: `Klasemen Poin Piket (${mode === 'unit' ? 'Per Unit & DKC' : 'Per Anggota'})`,
-      subtitle: `Kategori: ${kategoriFilter}`,
-      headers: ['Rank', mode === 'unit' ? 'Unit' : 'Nama', 'Keterangan', 'Total Poin'],
-      rows: rankedList.map((r, i) => [`#${i + 1}`, r.title, r.subtitle, `${r.totalPoin} pts`]),
-    });
-  };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -168,134 +124,6 @@ export default function PoinPanel({
           border: '1px solid rgba(167, 139, 250, 0.22)',
         }}
       >
-        {/* Top Controls: 2 neat rows on mobile, crisp high contrast */}
-        <div
-          style={{
-            padding: '14px 14px 6px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 10,
-          }}
-        >
-          {/* Row 1: Mode toggle + compact Export/Refresh */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-            <div style={{ display: 'inline-flex', background: 'rgba(255,255,255,0.08)', padding: 3, borderRadius: 11, gap: 3 }}>
-              <button
-                type="button"
-                onClick={() => setMode('anggota')}
-                style={{
-                  border: 'none',
-                  borderRadius: 8,
-                  padding: '6px 12px',
-                  fontSize: 12,
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  background: mode === 'anggota' ? 'linear-gradient(135deg, #A855F7, #EC4899)' : 'transparent',
-                  color: '#FFFFFF',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                Anggota
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode('unit')}
-                style={{
-                  border: 'none',
-                  borderRadius: 8,
-                  padding: '6px 12px',
-                  fontSize: 12,
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  background: mode === 'unit' ? 'linear-gradient(135deg, #A855F7, #EC4899)' : 'transparent',
-                  color: '#FFFFFF',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                Unit &amp; DKC
-              </button>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
-              <button
-                type="button"
-                onClick={handleExportCsv}
-                disabled={rankedList.length === 0}
-                style={{
-                  border: '1px solid rgba(255,255,255,0.18)',
-                  background: 'rgba(255,255,255,0.08)',
-                  color: '#F8FAFC',
-                  borderRadius: 8,
-                  padding: '6px 9px',
-                  fontSize: 11,
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                CSV
-              </button>
-              <button
-                type="button"
-                onClick={handlePrintPdf}
-                disabled={rankedList.length === 0}
-                style={{
-                  border: '1px solid rgba(255,255,255,0.18)',
-                  background: 'rgba(255,255,255,0.08)',
-                  color: '#F8FAFC',
-                  borderRadius: 8,
-                  padding: '6px 9px',
-                  fontSize: 11,
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                PDF
-              </button>
-              <button
-                type="button"
-                onClick={loadData}
-                disabled={loading}
-                style={{
-                  border: '1px solid rgba(255,255,255,0.18)',
-                  background: 'rgba(255,255,255,0.08)',
-                  color: '#F8FAFC',
-                  borderRadius: 8,
-                  padding: '6px 9px',
-                  fontSize: 12,
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-                aria-label="Segarkan klasemen"
-              >
-                {loading ? '…' : '↻'}
-              </button>
-            </div>
-          </div>
-
-          {/* Row 2: Full-width Kategori Segmented Pill */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', background: 'rgba(255,255,255,0.07)', padding: 3, borderRadius: 10, gap: 3 }}>
-            {(['Semua', 'DKC', 'Unit'] as const).map((kat) => (
-              <button
-                key={kat}
-                type="button"
-                onClick={() => setKategoriFilter(kat)}
-                style={{
-                  border: 'none',
-                  borderRadius: 8,
-                  padding: '6px 8px',
-                  fontSize: 12,
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  background: kategoriFilter === kat ? '#7C3AED' : 'transparent',
-                  color: kategoriFilter === kat ? '#FFFFFF' : '#CBD5E1',
-                }}
-              >
-                {kat}
-              </button>
-            ))}
-          </div>
-        </div>
-
         {/* 3D Podium Top 3 */}
         {loading && rankedList.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '48px 16px', color: '#CBD5E1', fontSize: 14 }}>
@@ -317,7 +145,7 @@ export default function PoinPanel({
               margin: '0 auto',
             }}
           >
-            {podiumSlots.map(({ rank, entry, height, stars }) => {
+            {podiumSlots.map(({ rank, entry, stars }) => {
               const avatarSize = rank === 1 ? 72 : 58;
               const [c1, c2] = getAvatarGradient(entry?.title || String(rank));
               return (

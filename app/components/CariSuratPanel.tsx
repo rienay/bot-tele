@@ -19,8 +19,6 @@ interface SearchResultItem {
   score: number;
 }
 
-const QUICK_CHIPS = ['semua', 'undangan', 'mandat', 'izin', 'sppd', 'nota dinas'];
-
 export default function CariSuratPanel() {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResultItem[]>([]);
@@ -67,23 +65,6 @@ export default function CariSuratPanel() {
           {loading ? 'Mencari...' : '🔍 Cari'}
         </button>
       </form>
-
-      {/* Quick Chips */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-        {QUICK_CHIPS.map((chip) => (
-          <button
-            key={chip}
-            type="button"
-            className="chat-chip"
-            onClick={() => {
-              setQuery(chip === 'semua' ? '' : chip);
-              runSearch(chip);
-            }}
-          >
-            {chip}
-          </button>
-        ))}
-      </div>
 
       {error && (
         <div className="p-card" style={{ padding: '12px 14px', color: '#B91C1C', fontSize: 13, fontWeight: 600 }}>
