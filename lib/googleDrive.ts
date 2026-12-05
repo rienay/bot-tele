@@ -269,15 +269,221 @@ export function getAllSuratFolderIds(): string[] {
   return Array.from(combined);
 }
 
+const DRIVE_INDEX_SHEET = '_Drive_Index';
+const MEMORY_INDEX_TTL_MS = 15 * 60 * 1000; // 15 menit
+const SHEET_INDEX_TTL_MS = 6 * 60 * 60 * 1000; // 6 jam
+
+let cachedDriveIndex: { files: DriveFileResult[]; timestamp: number } | null = null;
+let inflightIndexPromise: Promise<DriveFileResult[]> | null = null;
+
+type CompactDriveTuple = [string, string, string, string]; // [id, name, mimeType, createdTime]
+
+async function readIndexFromSheet(): Promise<{ files: DriveFileResult[]; timestamp: number } | null> {
+  const spreadsheetId = process.env.GOOGLE_SHEET_ID || process.env.GOOGLE_SPREADSHEET_ID;
+  if (!spreadsheetId) return null;
+  try {
+    const auth = getGoogleAuth();
+    const sheets = google.sheets({ version: 'v4', auth });
+    const res = await sheets.spreadsheets.values.get({
+      spreadsheetId,
+      range: `'${DRIVE_INDEX_SHEET}'!A2:B50`,
+    });
+    const rows = res.data.values || [];
+    if (rows.length === 0) return null;
+    const ts = Number(rows[0]?.[0] || 0);
+    if (!ts || Date.now() - ts > SHEET_INDEX_TTL_MS) return null;
+
+    const files: DriveFileResult[] = [];
+    for (const r of rows) {
+      const chunkStr = String(r?.[1] || '').trim();
+      if (!chunkStr) continue;
+      const arr = JSON.parse(chunkStr) as CompactDriveTuple[];
+      for (const [id, name, mimeType, createdTime] of arr) {
+        files.push({
+          id,
+          name,
+          mimeType,
+          webViewLink: `https://drive.google.com/file/d/${id}/view`,
+          createdTime: createdTime || undefined,
+        });
+      }
+    }
+    return files.length > 0 ? { files, timestamp: ts } : null;
+  } catch {
+    return null;
+  }
+}
+
+async function saveIndexToSheet(files: DriveFileResult[], timestamp: number): Promise<void> {
+  const spreadsheetId = process.env.GOOGLE_SHEET_ID || process.env.GOOGLE_SPREADSHEET_ID;
+  if (!spreadsheetId) return;
+  try {
+    const auth = getGoogleAuth();
+    const sheets = google.sheets({ version: 'v4', auth });
+
+    const meta = await sheets.spreadsheets.get({
+      spreadsheetId,
+      fields: 'sheets.properties.title',
+    });
+    const exists = meta.data.sheets?.some((s) => s.properties?.title === DRIVE_INDEX_SHEET);
+    if (!exists) {
+      await sheets.spreadsheets.batchUpdate({
+        spreadsheetId,
+        requestBody: { requests: [{ addSheet: { properties: { title: DRIVE_INDEX_SHEET } } }] },
+      });
+    }
+
+    const chunks: string[] = [];
+    let currentBatch: CompactDriveTuple[] = [];
+    let currentLen = 2;
+
+    for (const f of files) {
+      const tuple: CompactDriveTuple = [
+        f.id,
+        f.name,
+        f.mimeType,
+        f.createdTime ? f.createdTime.slice(0, 10) : '',
+      ];
+      const itemLen = JSON.stringify(tuple).length + 1;
+      if (currentLen + itemLen > 42000 && currentBatch.length > 0) {
+        chunks.push(JSON.stringify(currentBatch));
+        currentBatch = [];
+        currentLen = 2;
+      }
+      currentBatch.push(tuple);
+      currentLen += itemLen;
+    }
+    if (currentBatch.length > 0) {
+      chunks.push(JSON.stringify(currentBatch));
+    }
+
+    await sheets.spreadsheets.values.clear({
+      spreadsheetId,
+      range: `'${DRIVE_INDEX_SHEET}'!A1:B50`,
+    });
+
+    const rows: string[][] = [['UpdatedAt', 'Chunk']];
+    chunks.forEach((chunk, idx) => {
+      rows.push([idx === 0 ? String(timestamp) : '', chunk]);
+    });
+
+    await sheets.spreadsheets.values.update({
+      spreadsheetId,
+      range: `'${DRIVE_INDEX_SHEET}'!A1:B${rows.length}`,
+      valueInputOption: 'USER_ENTERED',
+      requestBody: { values: rows },
+    });
+  } catch (err) {
+    console.warn('Gagal menyimpan _Drive_Index:', err);
+  }
+}
+
+async function buildDriveFileIndex(): Promise<DriveFileResult[]> {
+  const auth = getGoogleAuth();
+  const drive = google.drive({ version: 'v3', auth });
+  const rootIds = getAllSuratFolderIds();
+
+  const queue: string[] = [...rootIds];
+  const visitedFolders = new Set<string>();
+  const seenFileIds = new Set<string>();
+  const files: DriveFileResult[] = [];
+  const CONCURRENCY = 25;
+
+  while (queue.length > 0 && visitedFolders.size < 1200) {
+    const batch: string[] = [];
+    while (queue.length > 0 && batch.length < CONCURRENCY) {
+      const fid = queue.shift()!;
+      if (!visitedFolders.has(fid)) {
+        visitedFolders.add(fid);
+        batch.push(fid);
+      }
+    }
+    if (batch.length === 0) break;
+
+    await Promise.all(
+      batch.map(async (folderId) => {
+        try {
+          let pageToken: string | undefined = undefined;
+          do {
+            const res: any = await drive.files.list({
+              q: `'${folderId}' in parents and trashed = false`,
+              fields: 'nextPageToken, files(id, name, mimeType, webViewLink, createdTime)',
+              pageSize: 500,
+              pageToken,
+              supportsAllDrives: true,
+              includeItemsFromAllDrives: true,
+            });
+            for (const f of res.data.files || []) {
+              if (!f.id) continue;
+              if (f.mimeType === 'application/vnd.google-apps.folder') {
+                if (!visitedFolders.has(f.id)) queue.push(f.id);
+                continue;
+              }
+              const fname = String(f.name || '');
+              const lower = fname.toLowerCase();
+              if (
+                lower.startsWith('nota_') ||
+                lower.startsWith('inventaris_') ||
+                lower.startsWith('chat_nota_') ||
+                lower.startsWith('chat_inv_') ||
+                lower.startsWith('piket_')
+              ) {
+                continue;
+              }
+              if (!seenFileIds.has(f.id)) {
+                seenFileIds.add(f.id);
+                files.push({
+                  id: f.id,
+                  name: fname || 'Dokumen Surat',
+                  mimeType: f.mimeType || 'application/octet-stream',
+                  webViewLink: f.webViewLink || `https://drive.google.com/file/d/${f.id}/view`,
+                  createdTime: f.createdTime,
+                });
+              }
+            }
+            pageToken = res.data.nextPageToken || undefined;
+          } while (pageToken);
+        } catch {
+          // Lewati folder yang tidak bisa diakses
+        }
+      })
+    );
+  }
+
+  files.sort((a, b) => (b.createdTime || '').localeCompare(a.createdTime || ''));
+  return files;
+}
+
+async function getDriveFileIndex(): Promise<DriveFileResult[]> {
+  if (cachedDriveIndex && Date.now() - cachedDriveIndex.timestamp < MEMORY_INDEX_TTL_MS) {
+    return cachedDriveIndex.files;
+  }
+  if (inflightIndexPromise) return inflightIndexPromise;
+
+  inflightIndexPromise = (async () => {
+    const fromSheet = await readIndexFromSheet();
+    if (fromSheet) {
+      cachedDriveIndex = { files: fromSheet.files, timestamp: Date.now() };
+      return fromSheet.files;
+    }
+
+    const freshFiles = await buildDriveFileIndex();
+    const now = Date.now();
+    cachedDriveIndex = { files: freshFiles, timestamp: now };
+    await saveIndexToSheet(freshFiles, now);
+    return freshFiles;
+  })().finally(() => {
+    inflightIndexPromise = null;
+  });
+
+  return inflightIndexPromise;
+}
+
 /**
- * Mencari berkas langsung di Google Drive berdasarkan kata kunci (di seluruh folder surat yang terhubung)
+ * Mencari berkas langsung di Google Drive berdasarkan kata kunci (di seluruh folder & subfolder yang terhubung)
  */
 export async function searchDriveFiles(query: string): Promise<DriveFileResult[]> {
   try {
-    const auth = getGoogleAuth();
-    const drive = google.drive({ version: 'v3', auth });
-    const targetFolderIds = getAllSuratFolderIds();
-
     const cleanQ = query.toLowerCase().trim();
     const isShowAll =
       cleanQ === 'semua' ||
@@ -295,7 +501,6 @@ export async function searchDriveFiles(query: string): Promise<DriveFileResult[]
 
     if (!isShowAll && rawWords.length === 0) return [];
 
-    // Normalisasi sinonim umum kata surat Indonesia
     const normalized = rawWords.map((w) => {
       if (w === 'ijin') return 'izin';
       if (w === 'ortu') return 'orang';
@@ -303,61 +508,20 @@ export async function searchDriveFiles(query: string): Promise<DriveFileResult[]
       return w;
     });
 
-    // Jika kata pencarian mengandung kata kunci spesifik selain kata 'surat', fokuskan ke kata kunci spesifik
     const specificWords = normalized.filter((w) => w !== 'surat');
     const searchWords = specificWords.length > 0 ? specificWords : normalized;
-    const clauses = searchWords.slice(0, 3).map((w) => `name contains '${w}'`);
-    const nameQuery = clauses.join(' and ');
 
-    const results: DriveFileResult[] = [];
-    const seenIds = new Set<string>();
+    const allFiles = await getDriveFileIndex();
+    if (isShowAll) {
+      return allFiles.slice(0, 150);
+    }
 
-    // Cari berkas di seluruh folder & subfolder Drive yang dibagikan ke bot (1x query global cepat + paginasi)
-    const q = isShowAll
-      ? `mimeType != 'application/vnd.google-apps.folder' and trashed = false`
-      : `(${nameQuery}) and mimeType != 'application/vnd.google-apps.folder' and trashed = false`;
+    const matched = allFiles.filter((f) => {
+      const lowerName = f.name.toLowerCase();
+      return searchWords.every((w) => lowerName.includes(w));
+    });
 
-    let pageToken: string | undefined = undefined;
-    do {
-      const res: any = await drive.files.list({
-        q,
-        fields: 'nextPageToken, files(id, name, mimeType, webViewLink, createdTime, size)',
-        pageSize: 200,
-        pageToken,
-        orderBy: 'modifiedTime desc',
-        supportsAllDrives: true,
-        includeItemsFromAllDrives: true,
-      });
-
-      for (const f of res.data.files || []) {
-        const fname = String(f.name || '');
-        const lowerName = fname.toLowerCase();
-        // Lewati foto nota/inventaris otomatis agar hasil fokus ke berkas surat & dokumen
-        if (
-          lowerName.startsWith('nota_') ||
-          lowerName.startsWith('inventaris_') ||
-          lowerName.startsWith('chat_nota_') ||
-          lowerName.startsWith('chat_inv_')
-        ) {
-          continue;
-        }
-        if (f.id && !seenIds.has(f.id)) {
-          seenIds.add(f.id);
-          results.push({
-            id: f.id,
-            name: fname || 'Dokumen Surat',
-            mimeType: f.mimeType || 'application/octet-stream',
-            webViewLink: f.webViewLink || `https://drive.google.com/file/d/${f.id}/view`,
-            size: f.size,
-            createdTime: f.createdTime,
-          });
-        }
-      }
-
-      pageToken = res.data.nextPageToken || undefined;
-    } while (pageToken && results.length < 500);
-
-    return results;
+    return matched.slice(0, 150);
   } catch (err) {
     console.warn('Gagal search drive files:', err);
     return [];
