@@ -44,8 +44,8 @@ interface PiketPointUnit {
   totalPoin: number;
 }
 
-const ALL_UNITS = ['DKC', 'CYJI', 'Paspanca', 'Ubaloka', 'UNPASA'];
-const UNIT_ONLY_LIST = ['CYJI', 'Paspanca', 'Ubaloka', 'UNPASA'];
+const ALL_UNITS = ['DKC', 'CYJI', 'Paspanca', 'Ubaloka', 'UNPASA', 'UNPRADA'];
+const UNIT_ONLY_LIST = ['CYJI', 'Paspanca', 'Ubaloka', 'UNPASA', 'UNPRADA'];
 
 function getCurrentTimeHHMM(): string {
   const now = new Date();
@@ -58,7 +58,7 @@ export default function PiketPanel({
   canManage = false,
 }: {
   userName?: string;
-  unitOnly?: 'CYJI' | 'Paspanca' | 'Ubaloka' | 'UNPASA' | null;
+  unitOnly?: 'CYJI' | 'Paspanca' | 'Ubaloka' | 'UNPASA' | 'UNPRADA' | null;
   canManage?: boolean;
 }) {
   const [subTab, setSubTab] = useState<'jadwal' | 'laporan' | 'poin'>('jadwal');

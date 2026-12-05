@@ -113,7 +113,7 @@ export default function HomePage() {
 
   const [loginError, setLoginError] = useState('');
   const [regName, setRegName] = useState('');
-  const [regBagian, setRegBagian] = useState<'dkc' | 'cyber' | 'paspanca' | 'ubaloka' | 'unpasa'>('dkc');
+  const [regBagian, setRegBagian] = useState<'dkc' | 'cyber' | 'paspanca' | 'ubaloka' | 'unpasa' | 'unprada'>('dkc');
   const [regBusy, setRegBusy] = useState(false);
 
   // Finance state (for Bendahara)
@@ -461,6 +461,7 @@ export default function HomePage() {
                   <option value="paspanca">Unit Paspanca</option>
                   <option value="ubaloka">Unit Ubaloka</option>
                   <option value="unpasa">Unit UNPASA</option>
+                  <option value="unprada">Unit UNPRADA</option>
                 </select>
               </div>
 

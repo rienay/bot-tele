@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'crypto';
-export type WebRoleKey = 'semua' | 'bendahara' | 'dkc' | 'cyber' | 'paspanca' | 'ubaloka' | 'unpasa';
+export type WebRoleKey = 'semua' | 'bendahara' | 'dkc' | 'cyber' | 'paspanca' | 'ubaloka' | 'unpasa' | 'unprada';
 
 export interface RoleTheme {
   id: string;
@@ -21,7 +21,7 @@ export interface WebRolePermissions {
   surat: boolean;
   piket: boolean;
   piketManage: boolean;
-  unitOnly: 'CYJI' | 'Paspanca' | 'Ubaloka' | 'UNPASA' | null;
+  unitOnly: 'CYJI' | 'Paspanca' | 'Ubaloka' | 'UNPASA' | 'UNPRADA' | null;
 }
 
 export interface WebRoleConfig {
@@ -223,6 +223,33 @@ export const WEB_ROLES: Record<WebRoleKey, WebRoleConfig> = {
       unitOnly: 'UNPASA',
     },
   },
+  unprada: {
+    key: 'unprada',
+    label: 'Unit UNPRADA',
+    shortLabel: 'UNPRADA',
+    subtitle: 'Inventaris, piket & asisten khusus unit UNPRADA',
+    theme: {
+      id: 'pink',
+      primary: '#BE185D',
+      primaryDark: '#9D174D',
+      primarySoft: '#FDF2F8',
+      border: '#FBCFE8',
+      bgPage: '#FFF9FC',
+      textHeadline: '#500724',
+      badgeBg: '#FCE7F3',
+      badgeText: '#9D174D',
+    },
+    permissions: {
+      finance: false,
+      kas: false,
+      kasEdit: false,
+      inventaris: true,
+      surat: false,
+      piket: true,
+      piketManage: false,
+      unitOnly: 'UNPRADA',
+    },
+  },
 };
 
 const ENV_CODE_VAR: Record<WebRoleKey, string> = {
@@ -233,6 +260,7 @@ const ENV_CODE_VAR: Record<WebRoleKey, string> = {
   paspanca: 'WEB_ACCESS_PASPANCA',
   ubaloka: 'WEB_ACCESS_UBALOKA',
   unpasa: 'WEB_ACCESS_UNPASA',
+  unprada: 'WEB_ACCESS_UNPRADA',
 };
 
 const DEFAULT_ACCESS_CODES: Record<WebRoleKey, string[]> = {
@@ -243,6 +271,7 @@ const DEFAULT_ACCESS_CODES: Record<WebRoleKey, string[]> = {
   paspanca: ['paspanca'],
   ubaloka: ['ubaloka'],
   unpasa: ['unpasa'],
+  unprada: ['unprada'],
 };
 
 export function mapTelegramRoleToWebRole(role: string | null | undefined): WebRoleKey {
@@ -253,6 +282,7 @@ export function mapTelegramRoleToWebRole(role: string | null | undefined): WebRo
   if (r === 'paspanca') return 'paspanca';
   if (r === 'ubaloka') return 'ubaloka';
   if (r === 'unpasa') return 'unpasa';
+  if (r === 'unprada') return 'unprada';
   return 'bendahara';
 }
 

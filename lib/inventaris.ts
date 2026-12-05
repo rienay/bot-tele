@@ -16,7 +16,7 @@ export const HEADER_INVENTARIS = [
   'Waktu Input',
 ];
 
-export type UnitInventaris = 'DKC' | 'CYJI' | 'Paspanca' | 'Ubaloka' | 'UNPASA';
+export type UnitInventaris = 'DKC' | 'CYJI' | 'Paspanca' | 'Ubaloka' | 'UNPASA' | 'UNPRADA';
 
 export type KondisiBarang = 'Baik' | 'Rusak Ringan' | 'Rusak Berat' | 'Hilang';
 
@@ -69,6 +69,14 @@ export const DAFTAR_UNIT: UnitConfig[] = [
     fullName: 'Unit Protokol Satria',
     badgeBg: '#cffafe',
     badgeText: '#0891b2',
+  },
+  {
+    id: 'UNPRADA',
+    name: 'UNPRADA',
+    prefix: 'PR',
+    fullName: 'Unit Pramuka Peduli / UNPRADA',
+    badgeBg: '#fce7f3',
+    badgeText: '#be185d',
   },
 ];
 
@@ -141,6 +149,7 @@ export function normalisasiUnit(raw: string): UnitInventaris {
   if (clean === 'paspanca' || clean === 'pasukan tunas panca') return 'Paspanca';
   if (clean === 'ubaloka') return 'Ubaloka';
   if (clean === 'unpasa' || clean === 'protokol' || clean === 'protokoler') return 'UNPASA';
+  if (clean === 'unprada') return 'UNPRADA';
   return 'DKC';
 }
 

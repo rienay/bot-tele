@@ -16,6 +16,7 @@ const ALLOWED_SELF_REGISTER: ReadonlySet<WebRoleKey> = new Set([
   'paspanca',
   'ubaloka',
   'unpasa',
+  'unprada',
 ]);
 
 export async function POST(request: Request) {

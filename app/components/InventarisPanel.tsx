@@ -30,14 +30,14 @@ interface PeminjamanItem {
   keterangan: string;
 }
 
-const UNITS = ['DKC', 'CYJI', 'Paspanca', 'Ubaloka', 'UNPASA'];
+const UNITS = ['DKC', 'CYJI', 'Paspanca', 'Ubaloka', 'UNPASA', 'UNPRADA'];
 const KONDISI_LIST = ['Baik', 'Rusak Ringan', 'Rusak Berat', 'Hilang'];
 
 export default function InventarisPanel({
   unitOnly = null,
   refreshTrigger = 0,
 }: {
-  unitOnly?: 'CYJI' | 'Paspanca' | 'Ubaloka' | 'UNPASA' | null;
+  unitOnly?: 'CYJI' | 'Paspanca' | 'Ubaloka' | 'UNPASA' | 'UNPRADA' | null;
   refreshTrigger?: number;
 }) {
   const [subTab, setSubTab] = useState<'barang' | 'peminjaman'>('barang');
