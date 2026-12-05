@@ -10,9 +10,9 @@ import InventarisPanel from './components/InventarisPanel';
 import SuratPanel from './components/SuratPanel';
 import CariSuratPanel from './components/CariSuratPanel';
 import AgendaPanel from './components/AgendaPanel';
-import ChatBotPanel from './components/ChatBotPanel';
+import PiketPanel from './components/PiketPanel';
 
-type MenuTab = 'keuangan' | 'kas' | 'iuran' | 'inventaris' | 'surat' | 'sppd' | 'notadinas' | 'carisurat' | 'agenda' | 'chatbot';
+type MenuTab = 'keuangan' | 'kas' | 'iuran' | 'inventaris' | 'surat' | 'sppd' | 'notadinas' | 'carisurat' | 'agenda' | 'piket';
 
 interface StoredSession {
   role: WebRoleKey;
@@ -101,7 +101,7 @@ const MENU_ICON: Record<MenuTab, IconName> = {
   notadinas: 'mail',
   carisurat: 'search',
   agenda: 'mail',
-  chatbot: 'chat',
+  piket: 'box',
 };
 
 const STORAGE_KEY = 'dkc_web_session_v1';
@@ -366,13 +366,6 @@ export default function HomePage() {
     setLoginError('');
   };
 
-  const handleChatAction = (action: string) => {
-    if (action === 'refresh_finance') loadFinance(selectedBook);
-    if (action === 'refresh_kas') setKasRefresh((n) => n + 1);
-    if (action === 'refresh_inventaris') setInvRefresh((n) => n + 1);
-    if (action === 'refresh_surat') setSuratRefresh((n) => n + 1);
-  };
-
   if (!ready) {
     return (
       <div className="login-shell">
@@ -552,7 +545,9 @@ export default function HomePage() {
   if (roleConfig.permissions.kas) {
     menuItems.push({ id: 'agenda', label: 'Agenda', desc: 'Jadwal kegiatan & notulen rapat' });
   }
-  menuItems.push({ id: 'chatbot', label: 'Chat Bot', desc: 'Asisten AI untuk catat cepat' });
+  if (roleConfig.permissions.piket) {
+    menuItems.push({ id: 'piket', label: 'Piket', desc: 'Jadwal, lapor foto & poin piket' });
+  }
 
   const currentMenu = menuItems.find((m) => m.id === activeTab) ?? menuItems[0];
   const initial = (session.userName || roleConfig.shortLabel || '?').trim().charAt(0).toUpperCase();
@@ -781,12 +776,11 @@ export default function HomePage() {
           <AgendaPanel userName={session.userName} />
         )}
 
-        {activeTab === 'chatbot' && (
-          <ChatBotPanel
-            roleConfig={roleConfig}
+        {activeTab === 'piket' && roleConfig.permissions.piket && (
+          <PiketPanel
             userName={session.userName}
-            activeBook={selectedBook}
-            onActionTaken={handleChatAction}
+            unitOnly={roleConfig.permissions.unitOnly}
+            canManage={roleConfig.permissions.piketManage}
           />
         )}
       </main>

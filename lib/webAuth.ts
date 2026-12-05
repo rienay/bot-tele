@@ -19,6 +19,8 @@ export interface WebRolePermissions {
   kasEdit: boolean;
   inventaris: boolean;
   surat: boolean;
+  piket: boolean;
+  piketManage: boolean;
   unitOnly: 'CYJI' | 'Paspanca' | 'Ubaloka' | 'UNPASA' | null;
 }
 
@@ -54,6 +56,8 @@ export const WEB_ROLES: Record<WebRoleKey, WebRoleConfig> = {
       kasEdit: true,
       inventaris: true,
       surat: true,
+      piket: true,
+      piketManage: true,
       unitOnly: null,
     },
   },
@@ -79,6 +83,8 @@ export const WEB_ROLES: Record<WebRoleKey, WebRoleConfig> = {
       kasEdit: true,
       inventaris: false,
       surat: false,
+      piket: true,
+      piketManage: false,
       unitOnly: null,
     },
   },
@@ -104,6 +110,8 @@ export const WEB_ROLES: Record<WebRoleKey, WebRoleConfig> = {
       kasEdit: false,
       inventaris: true,
       surat: true,
+      piket: true,
+      piketManage: true,
       unitOnly: null,
     },
   },
@@ -129,6 +137,8 @@ export const WEB_ROLES: Record<WebRoleKey, WebRoleConfig> = {
       kasEdit: false,
       inventaris: true,
       surat: false,
+      piket: true,
+      piketManage: false,
       unitOnly: 'CYJI',
     },
   },
@@ -154,6 +164,8 @@ export const WEB_ROLES: Record<WebRoleKey, WebRoleConfig> = {
       kasEdit: false,
       inventaris: true,
       surat: false,
+      piket: true,
+      piketManage: false,
       unitOnly: 'Paspanca',
     },
   },
@@ -179,6 +191,8 @@ export const WEB_ROLES: Record<WebRoleKey, WebRoleConfig> = {
       kasEdit: false,
       inventaris: true,
       surat: false,
+      piket: true,
+      piketManage: false,
       unitOnly: 'Ubaloka',
     },
   },
@@ -204,6 +218,8 @@ export const WEB_ROLES: Record<WebRoleKey, WebRoleConfig> = {
       kasEdit: false,
       inventaris: true,
       surat: false,
+      piket: true,
+      piketManage: false,
       unitOnly: 'UNPASA',
     },
   },
