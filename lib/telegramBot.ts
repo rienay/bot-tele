@@ -1,4 +1,9 @@
-import { getAccessCodes } from './webAuth';
+import { getAccessCodes, getRoleConfig } from './webAuth';
+import {
+  lookupAccountByCodeForAdmin,
+  getAllWebAccounts,
+  resetWebAccountByName,
+} from './webAccounts';
 import { Bot, InputFile, InlineKeyboard } from 'grammy';
 import dns from 'dns';
 import { google } from 'googleapis';
@@ -1205,6 +1210,126 @@ bot.command(['kodeakses', 'aksesweb'], async (ctx) => {
       link_preview_options: { is_disabled: true },
     }
   );
+});
+
+// Command: /cekakun <KODE> (Admin cek akun web anggota yang lupa akun)
+bot.command('cekakun', async (ctx) => {
+  const senderId = String(ctx.from?.id || '');
+  const isAdmin = await isUserAdmin(senderId);
+  if (!isAdmin) {
+    await ctx.reply('⛔ Perintah ini hanya dapat digunakan oleh Admin.');
+    return;
+  }
+
+  const code = (ctx.message?.text || '').split(/\s+/).slice(1).join(' ').trim();
+  if (!code) {
+    await ctx.reply(
+      `💡 *Cek Akun Web Ini Sanggar*\n\n` +
+        `Kirim kode dari anggota:\n` +
+        `\`/cekakun DKC-1234\` atau \`/cekakun CEK-1234\``,
+      { parse_mode: 'Markdown' }
+    );
+    return;
+  }
+
+  try {
+    const res = await lookupAccountByCodeForAdmin(code);
+    if (res.account) {
+      const roleCfg = getRoleConfig(res.account.bagian);
+      const loginUrl = createTelegramWebLink(res.account.bagian, res.account.nama);
+      const kb = new InlineKeyboard().url(`📱 Link Masuk (${res.account.nama})`, loginUrl);
+      await ctx.reply(
+        `✅ *Akun Ditemukan!*\n\n` +
+          `👤 Nama Login: \`${res.account.nama}\`\n` +
+          `🏷️ Bagian: *${roleCfg?.label || res.account.bagian}*\n` +
+          `🔑 Kode Akun: \`${res.account.recoveryCode}\`\n` +
+          `📅 Terdaftar: ${res.account.waktuDaftar || '-'}\n\n` +
+          `_Berikan nama login & kode di atas ke anggota agar bisa masuk lagi._`,
+        {
+          parse_mode: 'Markdown',
+          reply_markup: kb,
+          link_preview_options: { is_disabled: true },
+        }
+      );
+      return;
+    }
+
+    if (res.recoveryRequest) {
+      const lines = res.candidates.map((c) => {
+        const lbl = getRoleConfig(c.bagian)?.shortLabel || c.bagian;
+        return `• \`${c.nama}\` (${lbl}) — Kode: \`${c.recoveryCode}\``;
+      });
+      await ctx.reply(
+        `🔍 *Permintaan Cek Akun (${res.recoveryRequest.kode})*\n` +
+          `📝 Petunjuk dari anggota: _${res.recoveryRequest.hint}_\n\n` +
+          (lines.length > 0
+            ? `*Kandidat akun terdaftar:*\n${lines.join('\n')}`
+            : `Belum ada akun yang cocok dengan petunjuk tersebut. Ketik \`/akunweb\` untuk melihat semua akun.`),
+        { parse_mode: 'Markdown' }
+      );
+      return;
+    }
+
+    await ctx.reply(`❌ Kode \`${code.toUpperCase()}\` tidak ditemukan di data akun web.`, {
+      parse_mode: 'Markdown',
+    });
+  } catch (err: any) {
+    await ctx.reply(`❌ Gagal memeriksa akun: ${err?.message || 'error'}`);
+  }
+});
+
+// Command: /akunweb (Admin lihat daftar akun web terdaftar)
+bot.command('akunweb', async (ctx) => {
+  const senderId = String(ctx.from?.id || '');
+  const isAdmin = await isUserAdmin(senderId);
+  if (!isAdmin) {
+    await ctx.reply('⛔ Perintah ini hanya dapat digunakan oleh Admin.');
+    return;
+  }
+
+  try {
+    const accounts = (await getAllWebAccounts()).filter((a) => a.status === 'Aktif');
+    if (accounts.length === 0) {
+      await ctx.reply('Belum ada akun web yang terdaftar.');
+      return;
+    }
+    const list = accounts
+      .slice(0, 40)
+      .map((a, i) => {
+        const lbl = getRoleConfig(a.bagian)?.shortLabel || a.bagian;
+        return `${i + 1}. \`${a.nama}\` (${lbl}) — \`${a.recoveryCode}\``;
+      })
+      .join('\n');
+    await ctx.reply(
+      `📋 *Daftar Akun Web Aktif (${accounts.length})*\n\n${list}\n\n_Gunakan /resetakun <nama> jika perlu mereset perangkat._`,
+      { parse_mode: 'Markdown' }
+    );
+  } catch (err: any) {
+    await ctx.reply(`❌ Gagal memuat akun web: ${err?.message || 'error'}`);
+  }
+});
+
+// Command: /resetakun <nama> (Admin nonaktifkan akun agar bisa daftar ulang)
+bot.command('resetakun', async (ctx) => {
+  const senderId = String(ctx.from?.id || '');
+  const isAdmin = await isUserAdmin(senderId);
+  if (!isAdmin) {
+    await ctx.reply('⛔ Perintah ini hanya dapat digunakan oleh Admin.');
+    return;
+  }
+  const nama = (ctx.message?.text || '').split(/\s+/).slice(1).join(' ').trim().toLowerCase();
+  if (!nama) {
+    await ctx.reply('Format: `/resetakun <nama_huruf_kecil>`', { parse_mode: 'Markdown' });
+    return;
+  }
+  const reset = await resetWebAccountByName(nama);
+  if (!reset) {
+    await ctx.reply(`❌ Akun aktif dengan nama \`${nama}\` tidak ditemukan.`, { parse_mode: 'Markdown' });
+    return;
+  }
+  await ctx.reply(`✅ Akun \`${reset.nama}\` (${reset.recoveryCode}) berhasil direset. Anggota bisa mendaftar ulang di web.`, {
+    parse_mode: 'Markdown',
+  });
 });
 
 // ============================================================

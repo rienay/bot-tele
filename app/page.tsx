@@ -11,8 +11,9 @@ import SuratPanel from './components/SuratPanel';
 import CariSuratPanel from './components/CariSuratPanel';
 import AgendaPanel from './components/AgendaPanel';
 import PiketPanel from './components/PiketPanel';
+import PoinPanel from './components/PoinPanel';
 
-type MenuTab = 'keuangan' | 'kas' | 'iuran' | 'inventaris' | 'surat' | 'sppd' | 'notadinas' | 'carisurat' | 'agenda' | 'piket';
+type MenuTab = 'keuangan' | 'kas' | 'iuran' | 'inventaris' | 'surat' | 'sppd' | 'notadinas' | 'carisurat' | 'agenda' | 'piket' | 'poin';
 
 interface StoredSession {
   role: WebRoleKey;
@@ -102,6 +103,7 @@ const MENU_ICON: Record<MenuTab, IconName> = {
   carisurat: 'search',
   agenda: 'mail',
   piket: 'box',
+  poin: 'coins',
 };
 
 const STORAGE_KEY = 'dkc_web_session_v1';
@@ -115,6 +117,28 @@ export default function HomePage() {
   const [regName, setRegName] = useState('');
   const [regBagian, setRegBagian] = useState<'dkc' | 'cyber' | 'paspanca' | 'ubaloka' | 'unpasa' | 'unprada'>('dkc');
   const [regBusy, setRegBusy] = useState(false);
+  const [authView, setAuthView] = useState<'register' | 'lupa' | 'kode'>('register');
+  const [lupaHint, setLupaHint] = useState('');
+  const [lupaCode, setLupaCode] = useState('');
+  const [lupaMsg, setLupaMsg] = useState('');
+  const [recoveryCodeInput, setRecoveryCodeInput] = useState('');
+
+  const getOrCreateDeviceId = () => {
+    try {
+      const key = 'dkc_device_id_v1';
+      let id = localStorage.getItem(key);
+      if (!id) {
+        id =
+          typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID()
+            : `dev-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+        localStorage.setItem(key, id);
+      }
+      return id;
+    } catch {
+      return '';
+    }
+  };
 
   // Finance state (for Bendahara)
   const [financeData, setFinanceData] = useState<WebFinanceData | null>(null);
@@ -323,14 +347,21 @@ export default function HomePage() {
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!regName.trim() || regBusy) return;
+    const cleanName = regName.trim().toLowerCase();
+    if (!cleanName || regBusy) return;
     setRegBusy(true);
     setLoginError('');
     try {
+      const deviceId = getOrCreateDeviceId();
       const res = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: regName.trim(), bagian: regBagian }),
+        body: JSON.stringify({
+          name: cleanName,
+          bagian: regBagian,
+          deviceId,
+          ...(authView === 'kode' ? { recoveryCode: recoveryCodeInput.trim().toUpperCase() } : {}),
+        }),
       });
       const json = await res.json();
       if (!res.ok || !json?.success || !json?.session) {
@@ -340,7 +371,7 @@ export default function HomePage() {
       if (cfg) {
         const next: StoredSession = {
           role: cfg.key,
-          userName: json.session.userName || cfg.shortLabel,
+          userName: json.session.userName || cfg.shortLabel.toLowerCase(),
         };
         localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
         setSession(next);
@@ -348,6 +379,36 @@ export default function HomePage() {
       }
     } catch (err: any) {
       setLoginError(err?.message || 'Gagal mendaftar.');
+    } finally {
+      setRegBusy(false);
+    }
+  };
+
+  const handleRequestLupaAkun = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRegBusy(true);
+    setLoginError('');
+    setLupaCode('');
+    setLupaMsg('');
+    try {
+      const deviceId = getOrCreateDeviceId();
+      const res = await fetch('/api/auth/recovery', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deviceId, hint: lupaHint.trim().toLowerCase() }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error || 'Gagal membuat kode pemulihan.');
+      }
+      setLupaCode(json.code);
+      setLupaMsg(
+        json.hasBoundAccount
+          ? 'Berikan kode ini ke Admin. Admin akan mengirimnya ke bot Telegram untuk melihat nama login akunmu.'
+          : 'Kode permintaan dibuat! Berikan kode ini ke Admin agar dicek lewat bot Telegram.'
+      );
+    } catch (err: any) {
+      setLoginError(err?.message || 'Gagal meminta kode pemulihan.');
     } finally {
       setRegBusy(false);
     }
@@ -432,64 +493,164 @@ export default function HomePage() {
               <span style={{ flex: 1, height: 1, background: '#E2E8F0' }} />
             </div>
 
-            <form onSubmit={handleRegister} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4, color: '#334155' }}>
-                  Nama Kamu
-                </label>
-                <input
-                  className="p-input"
-                  value={regName}
-                  onChange={(e) => setRegName(e.target.value)}
-                  placeholder="Contoh: Budi"
-                  autoComplete="name"
-                  required
-                />
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4, color: '#334155' }}>
-                  Bagian / Unit
-                </label>
-                <select
-                  className="p-select"
-                  value={regBagian}
-                  onChange={(e) => setRegBagian(e.target.value as any)}
-                >
-                  <option value="dkc">DKC / Sekretaris (Inventaris &amp; Surat)</option>
-                  <option value="cyber">Unit Cyber (CYJI)</option>
-                  <option value="paspanca">Unit Paspanca</option>
-                  <option value="ubaloka">Unit Ubaloka</option>
-                  <option value="unpasa">Unit UNPASA</option>
-                  <option value="unprada">Unit UNPRADA</option>
-                </select>
-              </div>
-
-              {loginError && (
-                <div
-                  style={{
-                    padding: '10px 12px',
-                    borderRadius: 10,
-                    background: '#FEF2F2',
-                    border: '1px solid #FECACA',
-                    color: '#B91C1C',
-                    fontSize: 13,
-                    fontWeight: 600,
-                  }}
-                >
-                  {loginError}
+            {authView === 'lupa' ? (
+              <form onSubmit={handleRequestLupaAkun} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A' }}>
+                  Lupa Nama Akun?
                 </div>
-              )}
+                <p style={{ fontSize: 12.5, color: '#475569', margin: 0, lineHeight: 1.5 }}>
+                  Klik tombol di bawah untuk mendapatkan <strong>Kode Akun</strong>. Kirim kode tersebut ke Admin agar Admin mengeceknya di Telegram dan memberi tahu nama login kamu.
+                </p>
+                <div>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4, color: '#334155' }}>
+                    Petunjuk Unit / Perkiraan Nama (Opsional)
+                  </label>
+                  <input
+                    className="p-input"
+                    value={lupaHint}
+                    onChange={(e) => setLupaHint(e.target.value.toLowerCase())}
+                    placeholder="contoh: cyber / budi (huruf kecil)"
+                    autoCapitalize="none"
+                    style={{ textTransform: 'lowercase' }}
+                  />
+                </div>
+                {lupaCode && (
+                  <div
+                    style={{
+                      padding: 12,
+                      borderRadius: 10,
+                      background: '#EFF6FF',
+                      border: '1px solid #93C5FD',
+                      textAlign: 'center',
+                    }}
+                  >
+                    <div style={{ fontSize: 11, fontWeight: 700, color: '#1E40AF', textTransform: 'uppercase' }}>
+                      Kode Untuk Admin
+                    </div>
+                    <div style={{ fontSize: 22, fontWeight: 900, color: '#1E3A8A', letterSpacing: 1.5, margin: '4px 0' }}>
+                      {lupaCode}
+                    </div>
+                    <div style={{ fontSize: 12, color: '#334155', lineHeight: 1.4 }}>{lupaMsg}</div>
+                  </div>
+                )}
+                {loginError && (
+                  <div style={{ padding: '10px 12px', borderRadius: 10, background: '#FEF2F2', border: '1px solid #FECACA', color: '#B91C1C', fontSize: 13, fontWeight: 600 }}>
+                    {loginError}
+                  </div>
+                )}
+                <button type="submit" className="p-btn p-btn-primary" style={{ width: '100%' }} disabled={regBusy}>
+                  {regBusy ? 'Membuat Kode...' : 'Dapatkan Kode Untuk Admin'}
+                </button>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
+                  <button type="button" onClick={() => { setAuthView('register'); setLoginError(''); }} style={{ background: 'none', border: 'none', color: '#2563EB', fontWeight: 700, cursor: 'pointer', padding: 0 }}>
+                    ← Kembali Daftar / Masuk
+                  </button>
+                  <button type="button" onClick={() => { setAuthView('kode'); setLoginError(''); }} style={{ background: 'none', border: 'none', color: '#2563EB', fontWeight: 700, cursor: 'pointer', padding: 0 }}>
+                    Sudah dapat kode?
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={handleRegister} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4, color: '#334155' }}>
+                    Nama Kamu (huruf kecil semua)
+                  </label>
+                  <input
+                    className="p-input"
+                    value={regName}
+                    onChange={(e) => setRegName(e.target.value.toLowerCase())}
+                    placeholder="contoh: budi santoso"
+                    autoComplete="name"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    style={{ textTransform: 'lowercase' }}
+                    required
+                  />
+                </div>
 
-              <button
-                type="submit"
-                className="p-btn p-btn-outline"
-                style={{ width: '100%', padding: '12px 16px', fontSize: 15, fontWeight: 700 }}
-                disabled={regBusy}
-              >
-                {regBusy ? 'Memproses...' : 'Daftar & Masuk'}
-              </button>
-            </form>
+                {authView === 'kode' ? (
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4, color: '#334155' }}>
+                      Kode Akun dari Admin
+                    </label>
+                    <input
+                      className="p-input"
+                      value={recoveryCodeInput}
+                      onChange={(e) => setRecoveryCodeInput(e.target.value.toUpperCase())}
+                      placeholder="Contoh: DKC-1234"
+                      required
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4, color: '#334155' }}>
+                      Bagian / Unit
+                    </label>
+                    <select
+                      className="p-select"
+                      value={regBagian}
+                      onChange={(e) => setRegBagian(e.target.value as any)}
+                    >
+                      <option value="dkc">DKC / Sekretaris (Inventaris &amp; Surat)</option>
+                      <option value="cyber">Unit Cyber (CYJI)</option>
+                      <option value="paspanca">Unit Paspanca</option>
+                      <option value="ubaloka">Unit Ubaloka</option>
+                      <option value="unpasa">Unit UNPASA</option>
+                      <option value="unprada">Unit UNPRADA</option>
+                    </select>
+                  </div>
+                )}
+
+                {loginError && (
+                  <div
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: 10,
+                      background: '#FEF2F2',
+                      border: '1px solid #FECACA',
+                      color: '#B91C1C',
+                      fontSize: 13,
+                      fontWeight: 600,
+                    }}
+                  >
+                    {loginError}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  className="p-btn p-btn-outline"
+                  style={{ width: '100%', padding: '12px 16px', fontSize: 15, fontWeight: 700 }}
+                  disabled={regBusy}
+                >
+                  {regBusy ? 'Memproses...' : authView === 'kode' ? 'Masuk dengan Kode Akun' : 'Daftar & Masuk (1 Akun)'}
+                </button>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginTop: 2 }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthView('lupa');
+                      setLoginError('');
+                    }}
+                    style={{ background: 'none', border: 'none', color: '#2563EB', fontWeight: 700, cursor: 'pointer', padding: 0 }}
+                  >
+                    Lupa Akun?
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthView(authView === 'kode' ? 'register' : 'kode');
+                      setLoginError('');
+                    }}
+                    style={{ background: 'none', border: 'none', color: '#475569', fontWeight: 600, cursor: 'pointer', padding: 0 }}
+                  >
+                    {authView === 'kode' ? 'Daftar / Masuk Biasa' : 'Masuk Pakai Kode Akun'}
+                  </button>
+                </div>
+              </form>
+            )}
 
             {installPrompt && (
               <button
@@ -547,7 +708,8 @@ export default function HomePage() {
     menuItems.push({ id: 'agenda', label: 'Agenda', desc: 'Jadwal kegiatan & notulen rapat' });
   }
   if (roleConfig.permissions.piket) {
-    menuItems.push({ id: 'piket', label: 'Piket', desc: 'Jadwal, lapor foto & poin piket' });
+    menuItems.push({ id: 'piket', label: 'Piket', desc: 'Jadwal & lapor foto piket' });
+    menuItems.push({ id: 'poin', label: 'Poin', desc: 'Klasemen poin piket' });
   }
 
   const currentMenu = menuItems.find((m) => m.id === activeTab) ?? menuItems[0];
@@ -783,6 +945,10 @@ export default function HomePage() {
             unitOnly={roleConfig.permissions.unitOnly}
             canManage={roleConfig.permissions.piketManage}
           />
+        )}
+
+        {activeTab === 'poin' && roleConfig.permissions.piket && (
+          <PoinPanel unitOnly={roleConfig.permissions.unitOnly} />
         )}
       </main>
     </div>

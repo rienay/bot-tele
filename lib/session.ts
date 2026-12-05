@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from 'crypto';
 import { getRoleConfig, WebRoleKey } from './webAuth';
 
 export const SESSION_COOKIE = 'ins_session';
-export const SESSION_MAX_AGE = 60 * 60 * 24 * 30; // 30 hari
+export const SESSION_MAX_AGE = 60 * 60 * 24 * 365 * 5; // 5 tahun (tetap masuk sampai logout)
 
 export interface SessionPayload {
   role: WebRoleKey;
@@ -33,8 +33,9 @@ export function cleanUserName(raw: unknown, fallback: string): string {
   const name = String(raw || '')
     .replace(/[\u0000-\u001f<>]/g, '')
     .trim()
+    .toLowerCase()
     .slice(0, 40);
-  return name || fallback;
+  return name || fallback.toLowerCase();
 }
 
 function sign(body: string, secret: string): string {

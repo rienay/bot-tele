@@ -29,19 +29,10 @@ interface PiketLaporanItem {
   poin: number;
 }
 
-interface PiketPointAnggota {
-  nama: string;
-  unit: string;
-  kategori: PiketKategori;
-  jumlahPiket: number;
-  totalPoin: number;
-}
-
-interface PiketPointUnit {
-  unit: string;
-  kategori: PiketKategori;
-  jumlahPiket: number;
-  totalPoin: number;
+interface PiketPanelProps {
+  userName?: string;
+  unitOnly?: 'CYJI' | 'Paspanca' | 'Ubaloka' | 'UNPASA' | 'UNPRADA' | null;
+  canManage?: boolean;
 }
 
 const ALL_UNITS = ['DKC', 'CYJI', 'Paspanca', 'Ubaloka', 'UNPASA', 'UNPRADA'];
@@ -56,12 +47,8 @@ export default function PiketPanel({
   userName = '',
   unitOnly = null,
   canManage = false,
-}: {
-  userName?: string;
-  unitOnly?: 'CYJI' | 'Paspanca' | 'Ubaloka' | 'UNPASA' | 'UNPRADA' | null;
-  canManage?: boolean;
-}) {
-  const [subTab, setSubTab] = useState<'jadwal' | 'laporan' | 'poin'>('jadwal');
+}: PiketPanelProps) {
+  const [subTab, setSubTab] = useState<'jadwal' | 'laporan'>('jadwal');
   const [kategoriFilter, setKategoriFilter] = useState<'Semua' | PiketKategori>(
     unitOnly ? 'Unit' : 'Semua'
   );
@@ -69,8 +56,6 @@ export default function PiketPanel({
 
   const [jadwal, setJadwal] = useState<PiketJadwalItem[]>([]);
   const [laporan, setLaporan] = useState<PiketLaporanItem[]>([]);
-  const [byAnggota, setByAnggota] = useState<PiketPointAnggota[]>([]);
-  const [byUnit, setByUnit] = useState<PiketPointUnit[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -113,8 +98,6 @@ export default function PiketPanel({
       if (json.success && json.data) {
         setJadwal(json.data.jadwal || []);
         setLaporan(json.data.laporan || []);
-        setByAnggota(json.data.leaderboard?.byAnggota || []);
-        setByUnit(json.data.leaderboard?.byUnit || []);
       }
     } catch (e) {
       console.error(e);
@@ -154,14 +137,6 @@ export default function PiketPanel({
       );
     });
   }, [laporan, kategoriFilter, search]);
-
-  const filteredLeaderboardAnggota = useMemo(() => {
-    return byAnggota.filter((a) => kategoriFilter === 'Semua' || a.kategori === kategoriFilter);
-  }, [byAnggota, kategoriFilter]);
-
-  const filteredLeaderboardUnit = useMemo(() => {
-    return byUnit.filter((u) => kategoriFilter === 'Semua' || u.kategori === kategoriFilter);
-  }, [byUnit, kategoriFilter]);
 
   const stats = useMemo(() => {
     const totalPoin = filteredLaporan.reduce((acc, l) => acc + (l.poin || 0), 0);
@@ -329,14 +304,6 @@ export default function PiketPanel({
       );
       return;
     }
-    if (subTab === 'poin') {
-      downloadCsv(
-        `poin-piket-${kategoriFilter.toLowerCase()}.csv`,
-        ['Peringkat', 'Nama', 'Unit', 'Kategori', 'Jumlah Piket', 'Total Poin'],
-        filteredLeaderboardAnggota.map((a, idx) => [idx + 1, a.nama, a.unit, a.kategori, a.jumlahPiket, a.totalPoin])
-      );
-      return;
-    }
     downloadCsv(
       `riwayat-piket-${kategoriFilter.toLowerCase()}.csv`,
       ['ID', 'Kategori', 'Nama', 'Unit', 'Tanggal', 'Jam', 'Deskripsi Tugas', 'Poin', 'Foto'],
@@ -351,22 +318,6 @@ export default function PiketPanel({
         subtitle: `Total ${filteredJadwal.length} jadwal piket`,
         headers: ['Tanggal', 'Jam', 'Kategori', 'Unit', 'Petugas', 'Tugas'],
         rows: filteredJadwal.map((j) => [j.tanggal, j.jam, j.kategori, j.unit, j.petugas, j.tugas]),
-      });
-      return;
-    }
-    if (subTab === 'poin') {
-      printReport({
-        title: `Klasemen Poin Piket (${kategoriFilter})`,
-        subtitle: `Rekap keaktifan piket anggota`,
-        headers: ['Rank', 'Nama', 'Unit', 'Kategori', 'Jumlah Piket', 'Total Poin'],
-        rows: filteredLeaderboardAnggota.map((a, idx) => [
-          `#${idx + 1}`,
-          a.nama,
-          a.unit,
-          a.kategori,
-          a.jumlahPiket,
-          `${a.totalPoin} pts`,
-        ]),
       });
       return;
     }
@@ -462,7 +413,6 @@ export default function PiketPanel({
           {[
             { id: 'jadwal', label: 'Jadwal Piket' },
             { id: 'laporan', label: 'Riwayat Piket' },
-            { id: 'poin', label: '🏆 Sistem Point' },
           ].map((t) => (
             <button
               key={t.id}
@@ -679,86 +629,6 @@ export default function PiketPanel({
               </div>
             ))
           )}
-        </div>
-      )}
-
-      {/* TAB 3: SISTEM POINT (LEADERBOARD) */}
-      {subTab === 'poin' && (
-        <div className="p-grid-2" style={{ alignItems: 'start' }}>
-          {/* Klasemen Per Anggota */}
-          <div className="p-card" style={{ padding: 16 }}>
-            <h3 style={{ margin: '0 0 12px', fontSize: 15 }}>🏆 Klasemen Poin Anggota</h3>
-            {filteredLeaderboardAnggota.length === 0 ? (
-              <div style={{ color: '#64748B', fontSize: 13 }}>Belum ada poin tercatat.</div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {filteredLeaderboardAnggota.map((a, idx) => (
-                  <div
-                    key={`${a.nama}-${a.unit}-${a.kategori}`}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      padding: '10px 12px',
-                      borderRadius: 10,
-                      background: idx === 0 ? '#FEFCE8' : '#F8FAFC',
-                      border: idx === 0 ? '1px solid #FDE047' : '1px solid #E2E8F0',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                      <span style={{ fontWeight: 800, fontSize: 15, minWidth: 24 }}>
-                        {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`}
-                      </span>
-                      <div>
-                        <div style={{ fontWeight: 700, fontSize: 14 }}>{a.nama}</div>
-                        <div style={{ fontSize: 12, color: '#64748B' }}>
-                          {a.kategori} · {a.unit} · {a.jumlahPiket}x piket
-                        </div>
-                      </div>
-                    </div>
-                    <span className="p-badge" style={{ background: '#DCFCE7', color: '#166534', fontWeight: 800 }}>
-                      {a.totalPoin} pts
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Klasemen Per Unit / DKC */}
-          <div className="p-card" style={{ padding: 16 }}>
-            <h3 style={{ margin: '0 0 12px', fontSize: 15 }}>🏅 Klasemen Poin Per Unit & DKC</h3>
-            {filteredLeaderboardUnit.length === 0 ? (
-              <div style={{ color: '#64748B', fontSize: 13 }}>Belum ada poin unit tercatat.</div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {filteredLeaderboardUnit.map((u, idx) => (
-                  <div
-                    key={`${u.unit}-${u.kategori}`}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      padding: '10px 12px',
-                      borderRadius: 10,
-                      background: '#F8FAFC',
-                      border: '1px solid #E2E8F0',
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontWeight: 700, fontSize: 14 }}>
-                        #{idx + 1} {u.unit} ({u.kategori})
-                      </div>
-                      <div style={{ fontSize: 12, color: '#64748B' }}>{u.jumlahPiket}x piket terlaksana</div>
-                    </div>
-                    <span className="p-badge" style={{ background: '#DBEAFE', color: '#1E40AF', fontWeight: 800 }}>
-                      {u.totalPoin} pts
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
         </div>
       )}
 
