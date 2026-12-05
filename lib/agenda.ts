@@ -12,6 +12,7 @@ const HEADERS = [
   'Status',
   'Notulen',
   'Waktu Input',
+  'Berkas',
 ];
 
 export type AgendaStatus = 'Terjadwal' | 'Selesai';
@@ -27,6 +28,7 @@ export interface AgendaItem {
   status: AgendaStatus;
   notulen: string;
   waktuInput: string;
+  berkas?: string;
 }
 
 function getSpreadsheetId(): string {
@@ -59,7 +61,7 @@ async function ensureAgendaSheet(): Promise<void> {
     });
     await sheets.spreadsheets.values.update({
       spreadsheetId,
-      range: `'${SHEET_AGENDA}'!A1:I1`,
+      range: `'${SHEET_AGENDA}'!A1:J1`,
       valueInputOption: 'USER_ENTERED',
       requestBody: { values: [HEADERS] },
     });
@@ -74,7 +76,7 @@ export async function getAllAgenda(): Promise<AgendaItem[]> {
 
   const res = await sheets.spreadsheets.values.get({
     spreadsheetId,
-    range: `'${SHEET_AGENDA}'!A2:I`,
+    range: `'${SHEET_AGENDA}'!A2:J`,
   });
   const rows = res.data.values || [];
   const items: AgendaItem[] = [];
@@ -96,6 +98,7 @@ export async function getAllAgenda(): Promise<AgendaItem[]> {
       status,
       notulen: String(r[7] || '').trim(),
       waktuInput: String(r[8] || '').trim(),
+      berkas: String(r[9] || '').trim(),
     });
   }
 
@@ -110,6 +113,7 @@ export async function tambahAgenda(data: {
   pic?: string;
   status?: AgendaStatus;
   notulen?: string;
+  berkas?: string;
 }): Promise<AgendaItem> {
   await ensureAgendaSheet();
   const auth = getGoogleAuth();
@@ -139,11 +143,12 @@ export async function tambahAgenda(data: {
     data.status === 'Selesai' ? 'Selesai' : 'Terjadwal',
     data.notulen?.trim() || '',
     nowJakarta,
+    data.berkas?.trim() || '',
   ];
 
   const appendRes = await sheets.spreadsheets.values.append({
     spreadsheetId,
-    range: `'${SHEET_AGENDA}'!A:I`,
+    range: `'${SHEET_AGENDA}'!A:J`,
     valueInputOption: 'USER_ENTERED',
     insertDataOption: 'INSERT_ROWS',
     requestBody: { values: [rowValues] },
@@ -164,6 +169,7 @@ export async function tambahAgenda(data: {
     status: rowValues[6] as AgendaStatus,
     notulen: rowValues[7],
     waktuInput: rowValues[8],
+    berkas: rowValues[9],
   };
 }
 
@@ -177,6 +183,7 @@ export async function updateAgendaByRow(
     pic?: string;
     status?: AgendaStatus;
     notulen?: string;
+    berkas?: string;
   }
 ): Promise<AgendaItem> {
   if (!Number.isInteger(rowNumber) || rowNumber < 2) {
@@ -189,7 +196,7 @@ export async function updateAgendaByRow(
 
   const existingRes = await sheets.spreadsheets.values.get({
     spreadsheetId,
-    range: `'${SHEET_AGENDA}'!A${rowNumber}:I${rowNumber}`,
+    range: `'${SHEET_AGENDA}'!A${rowNumber}:J${rowNumber}`,
   });
   const existing = existingRes.data.values?.[0] || [];
   if (existing.length === 0) {
@@ -210,11 +217,12 @@ export async function updateAgendaByRow(
       : String(existing[6] || 'Terjadwal'),
     data.notulen !== undefined ? data.notulen.trim() : String(existing[7] || ''),
     String(existing[8] || ''),
+    data.berkas !== undefined ? data.berkas.trim() : String(existing[9] || ''),
   ];
 
   await sheets.spreadsheets.values.update({
     spreadsheetId,
-    range: `'${SHEET_AGENDA}'!A${rowNumber}:I${rowNumber}`,
+    range: `'${SHEET_AGENDA}'!A${rowNumber}:J${rowNumber}`,
     valueInputOption: 'USER_ENTERED',
     requestBody: { values: [updatedRow] },
   });
@@ -230,6 +238,7 @@ export async function updateAgendaByRow(
     status: updatedRow[6] === 'Selesai' ? 'Selesai' : 'Terjadwal',
     notulen: updatedRow[7],
     waktuInput: updatedRow[8],
+    berkas: updatedRow[9],
   };
 }
 

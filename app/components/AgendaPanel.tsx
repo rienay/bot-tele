@@ -13,6 +13,7 @@ interface AgendaItem {
   pic: string;
   status: 'Terjadwal' | 'Selesai';
   notulen: string;
+  berkas?: string;
 }
 
 export default function AgendaPanel({
@@ -39,6 +40,8 @@ export default function AgendaPanel({
   const [pic, setPic] = useState(userName);
   const [status, setStatus] = useState<'Terjadwal' | 'Selesai'>('Terjadwal');
   const [notulen, setNotulen] = useState('');
+  const [berkasUrl, setBerkasUrl] = useState('');
+  const [berkasFile, setBerkasFile] = useState<File | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -89,6 +92,8 @@ export default function AgendaPanel({
     setPic(userName);
     setStatus('Terjadwal');
     setNotulen('');
+    setBerkasUrl('');
+    setBerkasFile(null);
     setShowModal(true);
   };
 
@@ -101,6 +106,8 @@ export default function AgendaPanel({
     setPic(it.pic === '-' ? userName : it.pic);
     setStatus(it.status);
     setNotulen(it.notulen || '');
+    setBerkasUrl(it.berkas || '');
+    setBerkasFile(null);
     setShowModal(true);
   };
 
@@ -110,19 +117,25 @@ export default function AgendaPanel({
     setMsg(null);
     try {
       const isEdit = Boolean(editing?.rowNumber);
+      const fd = new FormData();
+      if (isEdit && editing?.rowNumber) {
+        fd.append('rowNumber', String(editing.rowNumber));
+      }
+      fd.append('judul', judul);
+      fd.append('tanggal', tanggal);
+      fd.append('waktu', waktu || '-');
+      fd.append('lokasi', lokasi || '-');
+      fd.append('pic', pic || userName);
+      fd.append('status', status);
+      fd.append('notulen', notulen);
+      fd.append('berkas', berkasUrl);
+      if (berkasFile) {
+        fd.append('file', berkasFile);
+      }
+
       const res = await fetch('/api/agenda', {
         method: isEdit ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...(isEdit ? { rowNumber: editing?.rowNumber } : {}),
-          judul,
-          tanggal,
-          waktu: waktu || '-',
-          lokasi: lokasi || '-',
-          pic: pic || userName,
-          status,
-          notulen,
-        }),
+        body: fd,
       });
       const json = await res.json();
       if (!json.success) throw new Error(json.error);
@@ -344,7 +357,7 @@ export default function AgendaPanel({
                 </div>
               </div>
 
-              {it.notulen && (
+              {(it.notulen || it.berkas) && (
                 <div
                   style={{
                     marginTop: 12,
@@ -358,8 +371,20 @@ export default function AgendaPanel({
                     lineHeight: 1.5,
                   }}
                 >
-                  <div style={{ fontSize: 11, fontWeight: 800, color: '#64748B', marginBottom: 4, textTransform: 'uppercase' }}>
-                    Notulen Rapat
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: it.notulen ? 4 : 0 }}>
+                    <span style={{ fontSize: 11, fontWeight: 800, color: '#64748B', textTransform: 'uppercase' }}>
+                      Notulen Rapat
+                    </span>
+                    {it.berkas && (
+                      <a
+                        href={it.berkas}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ color: 'var(--accent)', fontWeight: 700, fontSize: 12 }}
+                      >
+                        📄 Lihat File Notulen
+                      </a>
+                    )}
                   </div>
                   {it.notulen}
                 </div>
@@ -444,6 +469,27 @@ export default function AgendaPanel({
                   placeholder="Tulis poin keputusan rapat, tindak lanjut, atau catatan penting..."
                   style={{ resize: 'vertical', minHeight: 100 }}
                 />
+              </div>
+              <div>
+                <label style={{ fontSize: 12, fontWeight: 600 }}>Upload File Notulen (PDF / Word / Foto - Opsional)</label>
+                <input
+                  className="p-input"
+                  type="file"
+                  accept=".pdf,.doc,.docx,image/*"
+                  onChange={(e) => setBerkasFile(e.target.files?.[0] || null)}
+                />
+                {berkasFile ? (
+                  <div style={{ fontSize: 12, color: '#047857', marginTop: 4, fontWeight: 600 }}>
+                    File dipilih: {berkasFile.name}
+                  </div>
+                ) : berkasUrl ? (
+                  <div style={{ fontSize: 12, marginTop: 4 }}>
+                    File saat ini:{' '}
+                    <a href={berkasUrl} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)', fontWeight: 700 }}>
+                      Lihat File Notulen
+                    </a>
+                  </div>
+                ) : null}
               </div>
               <button type="submit" className="p-btn p-btn-primary" disabled={busy}>
                 {busy ? 'Menyimpan...' : editing ? 'Simpan Perubahan' : 'Simpan Agenda'}

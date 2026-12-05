@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { authorize } from '@/lib/apiAuth';
+import { uploadReceiptToDrive } from '@/lib/googleDrive';
 import {
   getAllAgenda,
   tambahAgenda,
@@ -8,6 +9,7 @@ import {
 } from '@/lib/agenda';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
 export async function GET(request: Request) {
   try {
@@ -30,9 +32,46 @@ export async function POST(request: Request) {
     const auth = authorize(request, 'kas');
     if (!auth.ok) return auth.response;
 
-    const body = await request.json();
-    const judul = String(body?.judul || '').trim();
-    const tanggal = String(body?.tanggal || '').trim();
+    const contentType = request.headers.get('content-type') || '';
+    let judul = '';
+    let tanggal = '';
+    let waktu = '-';
+    let lokasi = '-';
+    let pic = 'DKC Cilacap';
+    let status: 'Terjadwal' | 'Selesai' = 'Terjadwal';
+    let notulen = '';
+    let berkas = '';
+
+    if (contentType.includes('multipart/form-data')) {
+      const formData = await request.formData();
+      judul = String(formData.get('judul') || '').trim();
+      tanggal = String(formData.get('tanggal') || '').trim();
+      waktu = String(formData.get('waktu') || '-').trim() || '-';
+      lokasi = String(formData.get('lokasi') || '-').trim() || '-';
+      pic = String(formData.get('pic') || 'DKC Cilacap').trim() || 'DKC Cilacap';
+      status = String(formData.get('status') || '') === 'Selesai' ? 'Selesai' : 'Terjadwal';
+      notulen = String(formData.get('notulen') || '').trim();
+      berkas = String(formData.get('berkas') || '').trim();
+
+      const file = formData.get('file') as File | null;
+      if (file && file.size > 0) {
+        const buffer = Buffer.from(await file.arrayBuffer());
+        const ext = file.name.split('.').pop() || 'pdf';
+        const fileName = `notulen_${Date.now()}.${ext}`;
+        berkas = (await uploadReceiptToDrive(buffer, fileName, file.type || 'application/octet-stream')) || berkas;
+      }
+    } else {
+      const body = await request.json();
+      judul = String(body?.judul || '').trim();
+      tanggal = String(body?.tanggal || '').trim();
+      waktu = body?.waktu || '-';
+      lokasi = body?.lokasi || '-';
+      pic = body?.pic || 'DKC Cilacap';
+      status = body?.status === 'Selesai' ? 'Selesai' : 'Terjadwal';
+      notulen = body?.notulen || '';
+      berkas = String(body?.berkas || '').trim();
+    }
+
     if (!judul || !tanggal) {
       return NextResponse.json(
         { success: false, error: 'Judul kegiatan dan tanggal wajib diisi.' },
@@ -43,11 +82,12 @@ export async function POST(request: Request) {
     const item = await tambahAgenda({
       judul,
       tanggal,
-      waktu: body?.waktu || '-',
-      lokasi: body?.lokasi || '-',
-      pic: body?.pic || 'DKC Cilacap',
-      status: body?.status === 'Selesai' ? 'Selesai' : 'Terjadwal',
-      notulen: body?.notulen || '',
+      waktu,
+      lokasi,
+      pic,
+      status,
+      notulen,
+      berkas,
     });
 
     return NextResponse.json({
@@ -69,8 +109,50 @@ export async function PUT(request: Request) {
     const auth = authorize(request, 'kas');
     if (!auth.ok) return auth.response;
 
-    const body = await request.json();
-    const rowNumber = Number(body?.rowNumber || 0);
+    const contentType = request.headers.get('content-type') || '';
+    let rowNumber = 0;
+    let payload: Parameters<typeof updateAgendaByRow>[1] = {};
+
+    if (contentType.includes('multipart/form-data')) {
+      const formData = await request.formData();
+      rowNumber = Number(formData.get('rowNumber') || 0);
+      let berkas = formData.has('berkas') ? String(formData.get('berkas') || '').trim() : undefined;
+      const file = formData.get('file') as File | null;
+      if (file && file.size > 0) {
+        const buffer = Buffer.from(await file.arrayBuffer());
+        const ext = file.name.split('.').pop() || 'pdf';
+        const fileName = `notulen_${Date.now()}.${ext}`;
+        berkas = (await uploadReceiptToDrive(buffer, fileName, file.type || 'application/octet-stream')) || berkas;
+      }
+      payload = {
+        judul: formData.has('judul') ? String(formData.get('judul') || '') : undefined,
+        tanggal: formData.has('tanggal') ? String(formData.get('tanggal') || '') : undefined,
+        waktu: formData.has('waktu') ? String(formData.get('waktu') || '') : undefined,
+        lokasi: formData.has('lokasi') ? String(formData.get('lokasi') || '') : undefined,
+        pic: formData.has('pic') ? String(formData.get('pic') || '') : undefined,
+        status: formData.has('status')
+          ? String(formData.get('status')) === 'Selesai'
+            ? 'Selesai'
+            : 'Terjadwal'
+          : undefined,
+        notulen: formData.has('notulen') ? String(formData.get('notulen') || '') : undefined,
+        berkas,
+      };
+    } else {
+      const body = await request.json();
+      rowNumber = Number(body?.rowNumber || 0);
+      payload = {
+        judul: body?.judul,
+        tanggal: body?.tanggal,
+        waktu: body?.waktu,
+        lokasi: body?.lokasi,
+        pic: body?.pic,
+        status: body?.status,
+        notulen: body?.notulen,
+        berkas: body?.berkas,
+      };
+    }
+
     if (!rowNumber || rowNumber < 2) {
       return NextResponse.json(
         { success: false, error: 'Nomor baris agenda tidak valid.' },
@@ -78,15 +160,7 @@ export async function PUT(request: Request) {
       );
     }
 
-    const item = await updateAgendaByRow(rowNumber, {
-      judul: body?.judul,
-      tanggal: body?.tanggal,
-      waktu: body?.waktu,
-      lokasi: body?.lokasi,
-      pic: body?.pic,
-      status: body?.status,
-      notulen: body?.notulen,
-    });
+    const item = await updateAgendaByRow(rowNumber, payload);
 
     return NextResponse.json({
       success: true,
