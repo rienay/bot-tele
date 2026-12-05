@@ -21,11 +21,23 @@ export async function GET(request: Request) {
     const auth = authorize(request, 'piket');
     if (!auth.ok) return auth.response;
 
-    const [jadwal, laporan] = await Promise.all([
+    const [allJadwal, allLaporan] = await Promise.all([
       getAllJadwalPiket(),
       getAllLaporanPiket(),
     ]);
-    const leaderboard = buildPiketLeaderboard(laporan);
+    const leaderboard = buildPiketLeaderboard(allLaporan);
+
+    const canManage = auth.config.permissions.piketManage;
+    const unitScope = auth.config.permissions.unitOnly;
+    const currentUser = auth.session.userName.trim().toLowerCase();
+
+    const jadwal = unitScope
+      ? allJadwal.filter((j) => j.unit.trim().toLowerCase() === unitScope.toLowerCase())
+      : allJadwal;
+
+    const laporan = canManage
+      ? allLaporan
+      : allLaporan.filter((l) => l.nama.trim().toLowerCase() === currentUser);
 
     return NextResponse.json({
       success: true,
@@ -33,7 +45,7 @@ export async function GET(request: Request) {
         jadwal,
         laporan,
         leaderboard,
-        canManage: auth.config.permissions.piketManage,
+        canManage,
       },
     });
   } catch (error: any) {
@@ -55,7 +67,10 @@ export async function POST(request: Request) {
     // FormData -> Lapor Piket (dengan upload foto ke Google Drive)
     if (contentType.includes('multipart/form-data')) {
       const formData = await request.formData();
-      const nama = String(formData.get('nama') || '').trim();
+      const rawNama = String(formData.get('nama') || '').trim().toLowerCase();
+      const nama = auth.config.permissions.piketManage
+        ? rawNama || auth.session.userName.trim().toLowerCase()
+        : auth.session.userName.trim().toLowerCase();
       const unitScope = auth.config.permissions.unitOnly;
       const unit = unitScope || String(formData.get('unit') || 'DKC').trim();
       const kategori: PiketKategori = unitScope

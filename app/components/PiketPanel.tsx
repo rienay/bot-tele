@@ -107,8 +107,11 @@ export default function PiketPanel({
   }, []);
 
   useEffect(() => {
+    setJadwal([]);
+    setLaporan([]);
+    setLaporNama(userName || '');
     loadData();
-  }, [loadData]);
+  }, [loadData, userName]);
 
   const filteredJadwal = useMemo(() => {
     return jadwal.filter((j) => {
@@ -699,7 +702,14 @@ export default function PiketPanel({
 
               <div>
                 <label style={{ fontSize: 12, fontWeight: 600 }}>Nama Petugas</label>
-                <input className="p-input" required value={laporNama} onChange={(e) => setLaporNama(e.target.value)} placeholder="Nama lengkap petugas piket" />
+                <input
+                  className="p-input"
+                  required
+                  value={canManage ? laporNama : userName}
+                  disabled={!canManage}
+                  onChange={(e) => setLaporNama(e.target.value.toLowerCase())}
+                  placeholder="Nama lengkap petugas piket"
+                />
               </div>
 
               <div className="p-grid-2">
