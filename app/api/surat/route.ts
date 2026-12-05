@@ -4,6 +4,8 @@ import {
   getAllSurat,
   getSuratStats,
   tambahSurat,
+  updateSuratByRow,
+  deleteSuratByRow,
   JenisSurat,
 } from '@/lib/surat';
 import { uploadReceiptToDrive } from '@/lib/googleDrive';
@@ -192,6 +194,80 @@ export async function POST(request: Request) {
     console.error('Error adding surat:', error);
     return NextResponse.json(
       { success: false, error: error?.message || 'Gagal mencatat surat' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PUT(request: Request) {
+  try {
+    const auth = authorize(request, 'surat');
+    if (!auth.ok) return auth.response;
+
+    const body = await request.json();
+    const rowNumber = Number(body?.rowNumber || 0);
+    const perihal = String(body?.perihal || '').trim();
+
+    if (!rowNumber || rowNumber < 2 || !perihal) {
+      return NextResponse.json(
+        { success: false, error: 'Row dan perihal surat wajib diisi.' },
+        { status: 400 }
+      );
+    }
+
+    const item = await updateSuratByRow(rowNumber, {
+      jenis: (body?.jenis as JenisSurat) || 'Surat Masuk',
+      nomorSurat: String(body?.nomorSurat || '-').trim(),
+      tanggalSurat: String(body?.tanggalSurat || '').trim(),
+      tanggalDiterima: String(body?.tanggalDiterima || '').trim(),
+      pengirim: String(body?.pengirim || '-').trim(),
+      tujuan: String(body?.tujuan || '-').trim(),
+      perihal,
+      kategori: String(body?.kategori || 'Lain-lain').trim(),
+      sifat: String(body?.sifat || 'Biasa').trim(),
+      ringkasan: String(body?.ringkasan || '-').trim(),
+      berkas: body?.berkas !== undefined ? String(body.berkas) : undefined,
+      pic: body?.pic ? String(body.pic) : undefined,
+    });
+
+    return NextResponse.json({
+      success: true,
+      message: 'Arsip surat berhasil diperbarui.',
+      item,
+    });
+  } catch (error: any) {
+    console.error('Error updating surat:', error);
+    return NextResponse.json(
+      { success: false, error: error?.message || 'Gagal memperbarui arsip surat' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const auth = authorize(request, 'surat');
+    if (!auth.ok) return auth.response;
+
+    const { searchParams } = new URL(request.url);
+    const rowNumber = Number(searchParams.get('rowNumber') || 0);
+
+    if (!rowNumber || rowNumber < 2) {
+      return NextResponse.json(
+        { success: false, error: 'Nomor baris tidak valid.' },
+        { status: 400 }
+      );
+    }
+
+    await deleteSuratByRow(rowNumber);
+    return NextResponse.json({
+      success: true,
+      message: 'Arsip surat berhasil dihapus.',
+    });
+  } catch (error: any) {
+    console.error('Error deleting surat:', error);
+    return NextResponse.json(
+      { success: false, error: error?.message || 'Gagal menghapus arsip surat' },
       { status: 500 }
     );
   }

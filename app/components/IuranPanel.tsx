@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { downloadCsv, printReport } from '@/lib/exportReport';
 
 type IuranMode = 'Sekali' | 'Cicilan';
 
@@ -271,6 +272,59 @@ export default function IuranPanel({
             >
               + Buat Iuran
             </button>
+          )}
+          {currentDetail && currentKeg && (
+            <>
+              <button
+                type="button"
+                className="p-btn p-btn-outline"
+                style={{ padding: '0 10px', minHeight: 36, height: 36, fontSize: 12 }}
+                onClick={() => {
+                  downloadCsv(
+                    `iuran-${currentKeg.nama.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`,
+                    ['Nama', 'Jabatan', 'Target', 'Sudah Bayar', 'Kurang', 'Status'],
+                    currentDetail.rows.map((r) => [
+                      r.nama,
+                      r.jabatan,
+                      r.target,
+                      r.totalBayar,
+                      r.kurang,
+                      r.isLunas ? 'Lunas' : 'Belum Lunas',
+                    ])
+                  );
+                }}
+              >
+                ⬇ CSV
+              </button>
+              <button
+                type="button"
+                className="p-btn p-btn-outline"
+                style={{ padding: '0 10px', minHeight: 36, height: 36, fontSize: 12 }}
+                onClick={() => {
+                  const rp = (n: number) => `Rp${n.toLocaleString('id-ID')}`;
+                  printReport({
+                    title: `Laporan Iuran: ${currentKeg.nama}`,
+                    subtitle: `Skema ${currentKeg.mode} · Target ${rp(currentKeg.nominal)}/anggota`,
+                    summaryItems: [
+                      { label: 'Terkumpul', value: rp(currentDetail.totalTerkumpul) },
+                      { label: 'Total Kurang', value: rp(currentDetail.totalKurang) },
+                      { label: 'Sudah Lunas', value: `${currentDetail.lunasCount} / ${currentDetail.rows.length}` },
+                    ],
+                    headers: ['Nama', 'Jabatan', 'Target', 'Sudah Bayar', 'Kurang', 'Status'],
+                    rows: currentDetail.rows.map((r) => [
+                      r.nama,
+                      r.jabatan,
+                      rp(r.target),
+                      rp(r.totalBayar),
+                      rp(r.kurang),
+                      r.isLunas ? 'Lunas' : 'Belum Lunas',
+                    ]),
+                  });
+                }}
+              >
+                🖨 PDF
+              </button>
+            </>
           )}
           <button
             type="button"

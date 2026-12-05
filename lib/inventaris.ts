@@ -476,3 +476,142 @@ export async function cariInventaris(query: string): Promise<InventarisItem[]> {
     );
   });
 }
+
+export async function updateInventarisByRow(
+  rowNumber: number,
+  data: {
+    namaBarang: string;
+    unit: string;
+    jumlah: string | number;
+    tahun: string | number;
+    sumber: string;
+    kondisi: string;
+    foto?: string;
+    keterangan?: string;
+  },
+  unitScope?: string
+): Promise<InventarisItem> {
+  if (!Number.isInteger(rowNumber) || rowNumber < 2) {
+    throw new Error('Nomor baris inventaris tidak valid.');
+  }
+  await ensureInventarisSheet();
+
+  const auth = getGoogleAuth();
+  const sheets = google.sheets({ version: 'v4', auth });
+  const spreadsheetId = getSpreadsheetId();
+
+  const existingRes = await sheets.spreadsheets.values.get({
+    spreadsheetId,
+    range: `'${SHEET_INVENTARIS}'!A${rowNumber}:J${rowNumber}`,
+  });
+  const existing = existingRes.data.values?.[0] || [];
+  if (existing.length === 0) {
+    throw new Error('Data barang inventaris tidak ditemukan.');
+  }
+
+  const existingUnit = normalisasiUnit(String(existing[2] || 'DKC'));
+  if (unitScope && normalisasiUnit(unitScope) !== existingUnit) {
+    throw new Error('Akses ditolak: barang ini milik unit lain.');
+  }
+
+  const finalUnit = unitScope ? normalisasiUnit(unitScope) : normalisasiUnit(data.unit || existingUnit);
+  const kodeBarang = String(existing[0] || '').trim();
+  const finalFoto = data.foto !== undefined ? data.foto.trim() : String(existing[7] || '').trim();
+  const waktuInput = String(existing[9] || '').trim() || new Intl.DateTimeFormat('id-ID', {
+    timeZone: 'Asia/Jakarta',
+    dateStyle: 'short',
+    timeStyle: 'medium',
+  }).format(new Date());
+
+  const updatedRow = [
+    kodeBarang,
+    data.namaBarang.trim(),
+    finalUnit,
+    String(data.jumlah || '1').trim(),
+    String(data.tahun || new Date().getFullYear()).trim(),
+    data.sumber?.trim() || '-',
+    data.kondisi?.trim() || 'Baik',
+    finalFoto,
+    data.keterangan?.trim() || '-',
+    waktuInput,
+  ];
+
+  await sheets.spreadsheets.values.update({
+    spreadsheetId,
+    range: `'${SHEET_INVENTARIS}'!A${rowNumber}:J${rowNumber}`,
+    valueInputOption: 'USER_ENTERED',
+    requestBody: { values: [updatedRow] },
+  });
+
+  return {
+    rowNumber,
+    kodeBarang,
+    namaBarang: updatedRow[1],
+    unit: finalUnit,
+    jumlah: updatedRow[3],
+    tahun: updatedRow[4],
+    sumber: updatedRow[5],
+    kondisi: updatedRow[6],
+    foto: finalFoto,
+    displayFoto: formatDriveImageUrl(finalFoto),
+    keterangan: updatedRow[8],
+    waktuInput,
+  };
+}
+
+export async function deleteInventarisByRow(
+  rowNumber: number,
+  unitScope?: string
+): Promise<void> {
+  if (!Number.isInteger(rowNumber) || rowNumber < 2) {
+    throw new Error('Nomor baris inventaris tidak valid.');
+  }
+  await ensureInventarisSheet();
+
+  const auth = getGoogleAuth();
+  const sheets = google.sheets({ version: 'v4', auth });
+  const spreadsheetId = getSpreadsheetId();
+
+  if (unitScope) {
+    const existingRes = await sheets.spreadsheets.values.get({
+      spreadsheetId,
+      range: `'${SHEET_INVENTARIS}'!A${rowNumber}:C${rowNumber}`,
+    });
+    const existing = existingRes.data.values?.[0] || [];
+    if (existing.length === 0) {
+      throw new Error('Data barang inventaris tidak ditemukan.');
+    }
+    const existingUnit = normalisasiUnit(String(existing[2] || 'DKC'));
+    if (normalisasiUnit(unitScope) !== existingUnit) {
+      throw new Error('Akses ditolak: barang ini milik unit lain.');
+    }
+  }
+
+  const meta = await sheets.spreadsheets.get({
+    spreadsheetId,
+    fields: 'sheets(properties(sheetId,title))',
+  });
+  const target = meta.data.sheets?.find((s) => s.properties?.title === SHEET_INVENTARIS);
+  const sheetId = target?.properties?.sheetId;
+  if (sheetId === undefined || sheetId === null) {
+    throw new Error(`Sheet "${SHEET_INVENTARIS}" tidak ditemukan.`);
+  }
+
+  await sheets.spreadsheets.batchUpdate({
+    spreadsheetId,
+    requestBody: {
+      requests: [
+        {
+          deleteDimension: {
+            range: {
+              sheetId,
+              dimension: 'ROWS',
+              startIndex: rowNumber - 1,
+              endIndex: rowNumber,
+            },
+          },
+        },
+      ],
+    },
+  });
+}

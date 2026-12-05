@@ -1,8 +1,10 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { downloadCsv, printReport } from '@/lib/exportReport';
 
 interface SuratItem {
+  rowNumber?: number;
   kodeArsip: string;
   jenis: 'Surat Masuk' | 'Surat Keluar' | 'SPPD' | 'Nota Dinas';
   nomorSurat: string;
@@ -36,6 +38,7 @@ export default function SuratPanel({
   const [tahunFilter, setTahunFilter] = useState('Semua');
   const [search, setSearch] = useState('');
   const [showAdd, setShowAdd] = useState(false);
+  const [editingItem, setEditingItem] = useState<SuratItem | null>(null);
   const [busy, setBusy] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -137,15 +140,105 @@ export default function SuratPanel({
     }
   };
 
+  const openAddModal = () => {
+    setEditingItem(null);
+    setJenis(isFixedMode ? mode : 'Surat Masuk');
+    setNomorSurat('');
+    setTanggalSurat(new Date().toISOString().slice(0, 10));
+    setPengirim('');
+    setTujuan('DKC Cilacap');
+    setPerihal('');
+    setKategori('Undangan');
+    setSifat('Biasa');
+    setRingkasan('');
+    setBerkas('');
+    setShowAdd(true);
+  };
+
+  const openEditModal = (s: SuratItem) => {
+    setEditingItem(s);
+    setJenis(s.jenis);
+    setNomorSurat(s.nomorSurat === '-' ? '' : s.nomorSurat);
+    setTanggalSurat(s.tanggalSurat || new Date().toISOString().slice(0, 10));
+    setPengirim(s.pengirim === '-' ? '' : s.pengirim);
+    setTujuan(s.tujuan === '-' ? '' : s.tujuan);
+    setPerihal(s.perihal || '');
+    setKategori(s.kategori || 'Lain-lain');
+    setSifat(s.sifat || 'Biasa');
+    setRingkasan(s.ringkasan === '-' ? '' : s.ringkasan);
+    setBerkas(s.berkas || '');
+    setShowAdd(true);
+  };
+
+  const handleDeleteSurat = async (s: SuratItem) => {
+    if (!s.rowNumber) return;
+    if (!confirm(`Hapus arsip "${s.perihal}" (${s.kodeArsip})?`)) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await fetch(`/api/surat?rowNumber=${s.rowNumber}`, { method: 'DELETE' });
+      const json = await res.json();
+      if (!json.success) throw new Error(json.error);
+      setMsg(`✅ Arsip ${s.kodeArsip} berhasil dihapus.`);
+      await loadData();
+    } catch (err: any) {
+      setMsg(`❌ ${err?.message || 'Gagal menghapus surat'}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleExportCsv = () => {
+    downloadCsv(
+      `arsip-${mode.toLowerCase().replace(/\s+/g, '-')}-${new Date().toISOString().slice(0, 10)}.csv`,
+      ['Kode Arsip', 'Jenis', 'Nomor Surat', 'Tanggal', 'Pengirim', 'Tujuan', 'Perihal', 'Kategori', 'Sifat', 'Berkas'],
+      filtered.map((s) => [
+        s.kodeArsip,
+        s.jenis,
+        s.nomorSurat,
+        s.tanggalSurat,
+        s.pengirim,
+        s.tujuan,
+        s.perihal,
+        s.kategori,
+        s.sifat,
+        s.berkas || '',
+      ])
+    );
+  };
+
+  const handlePrintPdf = () => {
+    printReport({
+      title: `Laporan Arsip ${isFixedMode ? mode : 'Persuratan'}`,
+      subtitle: `Total ${filtered.length} arsip terfilter`,
+      summaryItems: [
+        { label: 'Total Arsip', value: String(filtered.length) },
+        { label: 'Surat Masuk', value: String(stats.totalMasuk) },
+        { label: 'Surat Keluar', value: String(stats.totalKeluar) },
+      ],
+      headers: ['Kode', 'Jenis', 'Tanggal', 'Nomor Surat', 'Perihal', 'Pengirim / Tujuan'],
+      rows: filtered.map((s) => [
+        s.kodeArsip,
+        s.jenis,
+        s.tanggalSurat,
+        s.nomorSurat,
+        s.perihal,
+        `${s.pengirim} → ${s.tujuan}`,
+      ]),
+    });
+  };
+
   const submitSurat = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setMsg(null);
     try {
+      const isEdit = Boolean(editingItem?.rowNumber);
       const res = await fetch('/api/surat', {
-        method: 'POST',
+        method: isEdit ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          ...(isEdit ? { rowNumber: editingItem?.rowNumber } : {}),
           jenis,
           nomorSurat: nomorSurat || '-',
           tanggalSurat,
@@ -163,7 +256,12 @@ export default function SuratPanel({
       const json = await res.json();
       if (!json.success) throw new Error(json.error);
 
-      setMsg(`✅ Surat berhasil diarsipkan (${json.item?.kodeArsip || ''}).`);
+      setMsg(
+        isEdit
+          ? `✅ Arsip ${editingItem?.kodeArsip || ''} berhasil diperbarui.`
+          : `✅ Surat berhasil diarsipkan (${json.item?.kodeArsip || ''}).`
+      );
+      setEditingItem(null);
       setNomorSurat('');
       setPengirim('');
       setPerihal('');
@@ -259,9 +357,25 @@ export default function SuratPanel({
           <button
             type="button"
             className="p-btn p-btn-outline"
-            onClick={() => setShowAdd(true)}
+            onClick={openAddModal}
           >
             Input Manual
+          </button>
+          <button
+            type="button"
+            className="p-btn p-btn-outline"
+            onClick={handleExportCsv}
+            disabled={filtered.length === 0}
+          >
+            ⬇ CSV
+          </button>
+          <button
+            type="button"
+            className="p-btn p-btn-outline"
+            onClick={handlePrintPdf}
+            disabled={filtered.length === 0}
+          >
+            🖨 PDF
           </button>
           <button
             type="button"
@@ -289,18 +403,19 @@ export default function SuratPanel({
                 <th>Perihal & Nomor</th>
                 <th>Pengirim / Tujuan</th>
                 <th>Berkas</th>
+                <th style={{ textAlign: 'right' }}>Aksi</th>
               </tr>
             </thead>
             <tbody>
               {loading && items.length === 0 ? (
                 <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', padding: 32, color: '#64748B' }}>
+                  <td colSpan={7} style={{ textAlign: 'center', padding: 32, color: '#64748B' }}>
                     Memuat arsip persuratan...
                   </td>
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', padding: 32, color: '#64748B' }}>
+                  <td colSpan={7} style={{ textAlign: 'center', padding: 32, color: '#64748B' }}>
                     Belum ada arsip surat.
                   </td>
                 </tr>
@@ -342,6 +457,32 @@ export default function SuratPanel({
                         <span style={{ color: '#94A3B8' }}>-</span>
                       )}
                     </td>
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      {s.rowNumber ? (
+                        <div style={{ display: 'inline-flex', gap: 6 }}>
+                          <button
+                            type="button"
+                            className="p-btn p-btn-outline"
+                            style={{ padding: '4px 9px', fontSize: 12, minHeight: 28 }}
+                            onClick={() => openEditModal(s)}
+                            disabled={busy}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="p-btn p-btn-outline"
+                            style={{ padding: '4px 9px', fontSize: 12, minHeight: 28, color: '#B91C1C', borderColor: '#FECACA' }}
+                            onClick={() => handleDeleteSurat(s)}
+                            disabled={busy}
+                          >
+                            Hapus
+                          </button>
+                        </div>
+                      ) : (
+                        <span style={{ color: '#94A3B8', fontSize: 12 }}>-</span>
+                      )}
+                    </td>
                   </tr>
                 ))
               )}
@@ -379,8 +520,8 @@ export default function SuratPanel({
               <div style={{ fontSize: 12, color: '#64748B' }}>
                 No: {s.nomorSurat} • Dari: {s.pengirim}
               </div>
-              {s.berkas && (
-                <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                {s.berkas ? (
                   <a
                     href={s.berkas.split('\n')[0]}
                     target="_blank"
@@ -389,8 +530,28 @@ export default function SuratPanel({
                   >
                     📄 Buka Berkas Surat
                   </a>
-                </div>
-              )}
+                ) : <span />}
+                {s.rowNumber && (
+                  <div style={{ display: 'flex', gap: 10 }}>
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(s)}
+                      disabled={busy}
+                      style={{ background: 'none', border: 'none', color: '#0369A1', fontWeight: 700, fontSize: 12, cursor: 'pointer', padding: 0 }}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteSurat(s)}
+                      disabled={busy}
+                      style={{ background: 'none', border: 'none', color: '#B91C1C', fontWeight: 700, fontSize: 12, cursor: 'pointer', padding: 0 }}
+                    >
+                      Hapus
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           ))
         )}
@@ -418,7 +579,9 @@ export default function SuratPanel({
             onClick={(e) => e.stopPropagation()}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-              <h3 style={{ margin: 0, fontSize: 18 }}>Catat / Scan Surat Baru</h3>
+              <h3 style={{ margin: 0, fontSize: 18 }}>
+                {editingItem ? `Edit Arsip (${editingItem.kodeArsip})` : 'Catat / Scan Surat Baru'}
+              </h3>
               <button
                 type="button"
                 onClick={() => !busy && setShowAdd(false)}
@@ -428,29 +591,31 @@ export default function SuratPanel({
               </button>
             </div>
 
-            <div
-              style={{
-                padding: 12,
-                borderRadius: 10,
-                background: 'var(--accent-soft)',
-                border: '1px dashed var(--accent-border)',
-                marginBottom: 14,
-              }}
-            >
-              <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>
-                📷 Scan Otomatis dengan AI (Opsional)
-              </div>
-              <input
-                type="file"
-                accept="image/*,.pdf"
-                disabled={scanning}
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) handleScanFile(f);
+            {!editingItem && (
+              <div
+                style={{
+                  padding: 12,
+                  borderRadius: 10,
+                  background: 'var(--accent-soft)',
+                  border: '1px dashed var(--accent-border)',
+                  marginBottom: 14,
                 }}
-              />
-              {scanning && <div style={{ fontSize: 12, marginTop: 6, fontWeight: 600 }}>Sedang membaca isi surat...</div>}
-            </div>
+              >
+                <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>
+                  📷 Scan Otomatis dengan AI (Opsional)
+                </div>
+                <input
+                  type="file"
+                  accept="image/*,.pdf"
+                  disabled={scanning}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) handleScanFile(f);
+                  }}
+                />
+                {scanning && <div style={{ fontSize: 12, marginTop: 6, fontWeight: 600 }}>Sedang membaca isi surat...</div>}
+              </div>
+            )}
 
             <form onSubmit={submitSurat} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div className="p-grid-2">

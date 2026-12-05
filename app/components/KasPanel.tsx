@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { downloadCsv, printReport } from '@/lib/exportReport';
 
 interface KasMatrixRow {
   nama: string;
@@ -229,11 +230,64 @@ export default function KasPanel({
           </button>
         </div>
 
-        {!readOnly && (
-          <span style={{ fontSize: 12, color: '#64748B', fontWeight: 600 }}>
-            Centang bulan untuk mencatat lunas (Rp10rb/bln)
-          </span>
-        )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          {!readOnly && (
+            <span style={{ fontSize: 12, color: '#64748B', fontWeight: 600 }}>
+              Centang bulan untuk mencatat lunas (Rp10rb/bln)
+            </span>
+          )}
+          <button
+            type="button"
+            className="p-btn p-btn-outline"
+            style={{ padding: '0 10px', minHeight: 34, height: 34, fontSize: 12 }}
+            disabled={!data || data.matrix.rows.length === 0}
+            onClick={() => {
+              if (!data) return;
+              downloadCsv(
+                `laporan-kas-dkc-${tahun}.csv`,
+                ['Nama', 'Jabatan', ...BULAN_SHORT.map((b) => b.full), 'Total Bayar', 'Kurang'],
+                data.matrix.rows.map((r) => [
+                  r.nama,
+                  r.jabatan,
+                  ...BULAN_SHORT.map((b) => (r.bulanLunas[b.full] ? 'Lunas' : '-')),
+                  r.totalBayar,
+                  r.kurang,
+                ])
+              );
+            }}
+          >
+            ⬇ CSV
+          </button>
+          <button
+            type="button"
+            className="p-btn p-btn-outline"
+            style={{ padding: '0 10px', minHeight: 34, height: 34, fontSize: 12 }}
+            disabled={!data || data.matrix.rows.length === 0}
+            onClick={() => {
+              if (!data) return;
+              const rp = (n: number) => `Rp${n.toLocaleString('id-ID')}`;
+              printReport({
+                title: `Laporan Kas Anggota DKC (${tahun})`,
+                subtitle: `${data.matrix.rows.length} anggota terdaftar`,
+                summaryItems: [
+                  { label: `Terkumpul (${tahun})`, value: rp(data.matrix.totalTerkumpul) },
+                  { label: 'Total Kurang', value: rp(data.matrix.totalTunggakan) },
+                  { label: 'Lunas 12 Bulan', value: `${data.matrix.lunasSemuaCount} / ${data.matrix.rows.length}` },
+                ],
+                headers: ['Nama', 'Jabatan', ...BULAN_SHORT.map((b) => b.short), 'Total', 'Kurang'],
+                rows: data.matrix.rows.map((r) => [
+                  r.nama,
+                  r.jabatan,
+                  ...BULAN_SHORT.map((b) => (r.bulanLunas[b.full] ? '✓' : '-')),
+                  rp(r.totalBayar),
+                  rp(r.kurang),
+                ]),
+              });
+            }}
+          >
+            🖨 PDF
+          </button>
+        </div>
       </div>
 
       {/* Tabel Checklist 12 Bulan */}

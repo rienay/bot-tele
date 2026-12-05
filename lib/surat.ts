@@ -200,7 +200,13 @@ export async function getAllSurat(): Promise<SuratItem[]> {
 
     const kodeArsip = String(r[0] || '').trim();
     const rawJenis = String(r[1] || '').trim().toLowerCase();
-    const jenis: JenisSurat = rawJenis.includes('keluar') ? 'Surat Keluar' : 'Surat Masuk';
+    const jenis: JenisSurat = rawJenis.includes('sppd')
+      ? 'SPPD'
+      : rawJenis.includes('nota dinas')
+        ? 'Nota Dinas'
+        : rawJenis.includes('keluar')
+          ? 'Surat Keluar'
+          : 'Surat Masuk';
     const nomorSurat = String(r[2] || '-').trim();
     const tanggalSurat = String(r[3] || '-').trim();
     const tanggalDiterima = String(r[4] || '-').trim();
@@ -566,5 +572,130 @@ export async function cariSurat(rawQuery: string): Promise<SuratSearchResult[]> 
 
   results.sort((a, b) => b.score - a.score);
   return results.slice(0, 100);
+}
+
+export async function updateSuratByRow(
+  rowNumber: number,
+  data: {
+    jenis: JenisSurat;
+    nomorSurat: string;
+    tanggalSurat: string;
+    tanggalDiterima?: string;
+    pengirim: string;
+    tujuan: string;
+    perihal: string;
+    kategori: string;
+    sifat: string;
+    ringkasan: string;
+    berkas?: string;
+    pic?: string;
+  }
+): Promise<SuratItem> {
+  if (!Number.isInteger(rowNumber) || rowNumber < 2) {
+    throw new Error('Nomor baris surat tidak valid.');
+  }
+  await ensureSuratSheet();
+
+  const auth = getGoogleAuth();
+  const sheets = google.sheets({ version: 'v4', auth });
+  const spreadsheetId = getSpreadsheetId();
+
+  const existingRes = await sheets.spreadsheets.values.get({
+    spreadsheetId,
+    range: `'${SHEET_SURAT}'!A${rowNumber}:N${rowNumber}`,
+  });
+  const existing = existingRes.data.values?.[0] || [];
+  if (existing.length === 0) {
+    throw new Error('Data surat tidak ditemukan.');
+  }
+
+  const kodeArsip = String(existing[0] || '').trim();
+  const berkasStr = data.berkas !== undefined ? data.berkas.trim() : String(existing[11] || '').trim();
+  const waktuInput = String(existing[12] || '').trim();
+  const pic = data.pic?.trim() || String(existing[13] || 'Staff DKC').trim();
+
+  const updatedRow = [
+    kodeArsip,
+    data.jenis,
+    data.nomorSurat?.trim() || '-',
+    data.tanggalSurat?.trim() || String(existing[3] || '-'),
+    data.tanggalDiterima?.trim() || String(existing[4] || '-'),
+    data.pengirim?.trim() || '-',
+    data.tujuan?.trim() || '-',
+    data.perihal?.trim() || '-',
+    data.kategori?.trim() || 'Lain-lain',
+    data.sifat?.trim() || 'Biasa',
+    data.ringkasan?.trim() || '-',
+    berkasStr,
+    waktuInput,
+    pic,
+  ];
+
+  await sheets.spreadsheets.values.update({
+    spreadsheetId,
+    range: `'${SHEET_SURAT}'!A${rowNumber}:N${rowNumber}`,
+    valueInputOption: 'USER_ENTERED',
+    requestBody: { values: [updatedRow] },
+  });
+
+  const berkasList = berkasStr ? berkasStr.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean) : [];
+  return {
+    rowNumber,
+    kodeArsip,
+    jenis: data.jenis,
+    nomorSurat: updatedRow[2],
+    tanggalSurat: updatedRow[3],
+    tanggalDiterima: updatedRow[4],
+    pengirim: updatedRow[5],
+    tujuan: updatedRow[6],
+    perihal: updatedRow[7],
+    kategori: updatedRow[8],
+    sifat: updatedRow[9],
+    ringkasan: updatedRow[10],
+    berkas: berkasStr,
+    berkasList,
+    displayBerkas: berkasList.length > 0 ? formatDriveImageUrl(berkasList[0]) : '',
+    waktuInput,
+    pic,
+  };
+}
+
+export async function deleteSuratByRow(rowNumber: number): Promise<void> {
+  if (!Number.isInteger(rowNumber) || rowNumber < 2) {
+    throw new Error('Nomor baris surat tidak valid.');
+  }
+  await ensureSuratSheet();
+
+  const auth = getGoogleAuth();
+  const sheets = google.sheets({ version: 'v4', auth });
+  const spreadsheetId = getSpreadsheetId();
+
+  const meta = await sheets.spreadsheets.get({
+    spreadsheetId,
+    fields: 'sheets(properties(sheetId,title))',
+  });
+  const target = meta.data.sheets?.find((s) => s.properties?.title === SHEET_SURAT);
+  const sheetId = target?.properties?.sheetId;
+  if (sheetId === undefined || sheetId === null) {
+    throw new Error(`Sheet "${SHEET_SURAT}" tidak ditemukan.`);
+  }
+
+  await sheets.spreadsheets.batchUpdate({
+    spreadsheetId,
+    requestBody: {
+      requests: [
+        {
+          deleteDimension: {
+            range: {
+              sheetId,
+              dimension: 'ROWS',
+              startIndex: rowNumber - 1,
+              endIndex: rowNumber,
+            },
+          },
+        },
+      ],
+    },
+  });
 }
 

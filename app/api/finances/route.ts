@@ -5,6 +5,8 @@ import {
   appendTransaction,
   createSheetBook,
   transferBookBalance,
+  updateTransactionByRow,
+  deleteTransactionByRow,
 } from '@/lib/googleSheets';
 import { uploadReceiptToDrive } from '@/lib/googleDrive';
 import { parseReceiptImage, getLocalTodayDateString } from '@/lib/gemini';
@@ -181,6 +183,80 @@ export async function POST(request: Request) {
     console.error('Error in POST /api/finances:', error);
     return NextResponse.json(
       { success: false, error: error?.message || 'Gagal memproses permintaan keuangan.' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PUT(request: Request) {
+  try {
+    const auth = authorize(request, 'finance');
+    if (!auth.ok) return auth.response;
+
+    const body = await request.json();
+    const book = String(body?.book || 'Kas').trim();
+    const rowNumber = Number(body?.rowNumber || 0);
+    const type = body?.type === 'Pemasukan' ? 'Pemasukan' : 'Pengeluaran';
+    const amount = Number(body?.amount || 0);
+    const category = String(body?.category || 'Lain-lain').trim();
+    const description = String(body?.description || '').trim();
+    const date = String(body?.date || getLocalTodayDateString()).trim();
+    const noteLink = body?.noteLink !== undefined ? String(body.noteLink).trim() : undefined;
+
+    if (!rowNumber || rowNumber < 2 || !amount || amount <= 0 || !description) {
+      return NextResponse.json(
+        { success: false, error: 'Row, nominal, dan keterangan wajib diisi dengan benar.' },
+        { status: 400 }
+      );
+    }
+
+    await updateTransactionByRow(book, rowNumber, {
+      date,
+      type,
+      category,
+      amount,
+      description,
+      noteLink,
+    });
+
+    return NextResponse.json({
+      success: true,
+      message: 'Transaksi berhasil diperbarui.',
+    });
+  } catch (error: any) {
+    console.error('Error in PUT /api/finances:', error);
+    return NextResponse.json(
+      { success: false, error: error?.message || 'Gagal memperbarui transaksi.' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const auth = authorize(request, 'finance');
+    if (!auth.ok) return auth.response;
+
+    const { searchParams } = new URL(request.url);
+    const book = searchParams.get('book') || 'Kas';
+    const rowNumber = Number(searchParams.get('rowNumber') || 0);
+
+    if (!rowNumber || rowNumber < 2) {
+      return NextResponse.json(
+        { success: false, error: 'Nomor baris tidak valid.' },
+        { status: 400 }
+      );
+    }
+
+    await deleteTransactionByRow(book, rowNumber);
+    return NextResponse.json({
+      success: true,
+      message: 'Transaksi berhasil dihapus.',
+    });
+  } catch (error: any) {
+    console.error('Error in DELETE /api/finances:', error);
+    return NextResponse.json(
+      { success: false, error: error?.message || 'Gagal menghapus transaksi.' },
       { status: 500 }
     );
   }

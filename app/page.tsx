@@ -9,9 +9,10 @@ import IuranPanel from './components/IuranPanel';
 import InventarisPanel from './components/InventarisPanel';
 import SuratPanel from './components/SuratPanel';
 import CariSuratPanel from './components/CariSuratPanel';
+import AgendaPanel from './components/AgendaPanel';
 import ChatBotPanel from './components/ChatBotPanel';
 
-type MenuTab = 'keuangan' | 'kas' | 'iuran' | 'inventaris' | 'surat' | 'sppd' | 'notadinas' | 'carisurat' | 'chatbot';
+type MenuTab = 'keuangan' | 'kas' | 'iuran' | 'inventaris' | 'surat' | 'sppd' | 'notadinas' | 'carisurat' | 'agenda' | 'chatbot';
 
 interface StoredSession {
   role: WebRoleKey;
@@ -99,6 +100,7 @@ const MENU_ICON: Record<MenuTab, IconName> = {
   sppd: 'mail',
   notadinas: 'mail',
   carisurat: 'search',
+  agenda: 'mail',
   chatbot: 'chat',
 };
 
@@ -547,6 +549,9 @@ export default function HomePage() {
     menuItems.push({ id: 'notadinas', label: 'Nota Dinas', desc: 'Arsip nota dinas internal' });
     menuItems.push({ id: 'carisurat', label: 'Cari Surat', desc: 'Cari arsip & berkas Google Drive' });
   }
+  if (roleConfig.permissions.kas) {
+    menuItems.push({ id: 'agenda', label: 'Agenda', desc: 'Jadwal kegiatan & notulen rapat' });
+  }
   menuItems.push({ id: 'chatbot', label: 'Chat Bot', desc: 'Asisten AI untuk catat cepat' });
 
   const currentMenu = menuItems.find((m) => m.id === activeTab) ?? menuItems[0];
@@ -771,6 +776,10 @@ export default function HomePage() {
         )}
 
         {activeTab === 'carisurat' && roleConfig.permissions.surat && <CariSuratPanel />}
+
+        {activeTab === 'agenda' && roleConfig.permissions.kas && (
+          <AgendaPanel userName={session.userName} />
+        )}
 
         {activeTab === 'chatbot' && (
           <ChatBotPanel

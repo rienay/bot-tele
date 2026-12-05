@@ -807,6 +807,7 @@ export async function getAllTransactionsForWeb(targetBook: string = 'Semua'): Pr
 
       allItems.push({
         id: `${book}-${rIdx + 2}-${globalId++}`,
+        rowNumber: rIdx + 2,
         book,
         date: cleanDate,
         type: jenis,
@@ -1114,6 +1115,107 @@ export async function findMatchingTransactionRowAcrossBooks(
   }
 
   return null;
+}
+
+async function deleteSheetRowByName(sheetName: string, rowNumber: number): Promise<void> {
+  if (!Number.isInteger(rowNumber) || rowNumber < 2) {
+    throw new Error('Nomor baris tidak valid untuk dihapus.');
+  }
+  const auth = getGoogleAuth();
+  const sheets = google.sheets({ version: 'v4', auth });
+  const spreadsheetId = getSpreadsheetId();
+
+  const meta = await sheets.spreadsheets.get({
+    spreadsheetId,
+    fields: 'sheets(properties(sheetId,title))',
+  });
+  const targetSheet = meta.data.sheets?.find(
+    (s) => s.properties?.title === sheetName
+  );
+  const sheetId = targetSheet?.properties?.sheetId;
+  if (sheetId === undefined || sheetId === null) {
+    throw new Error(`Sheet "${sheetName}" tidak ditemukan.`);
+  }
+
+  await sheets.spreadsheets.batchUpdate({
+    spreadsheetId,
+    requestBody: {
+      requests: [
+        {
+          deleteDimension: {
+            range: {
+              sheetId,
+              dimension: 'ROWS',
+              startIndex: rowNumber - 1,
+              endIndex: rowNumber,
+            },
+          },
+        },
+      ],
+    },
+  });
+}
+
+export async function updateTransactionByRow(
+  bookName: string,
+  rowNumber: number,
+  data: {
+    date: string;
+    type: 'Pemasukan' | 'Pengeluaran';
+    category: string;
+    amount: number;
+    description: string;
+    noteLink?: string;
+  }
+): Promise<void> {
+  if (!Number.isInteger(rowNumber) || rowNumber < 2) {
+    throw new Error('Nomor baris transaksi tidak valid.');
+  }
+  const cleanBook = sanitizeBookName(bookName || DEFAULT_BOOK_NAME);
+  const auth = getGoogleAuth();
+  const sheets = google.sheets({ version: 'v4', auth });
+  const spreadsheetId = getSpreadsheetId();
+
+  const existingRes = await sheets.spreadsheets.values.get({
+    spreadsheetId,
+    range: `'${cleanBook}'!A${rowNumber}:G${rowNumber}`,
+  });
+  const existingRow = existingRes.data.values?.[0] || [];
+  if (existingRow.length === 0) {
+    throw new Error('Baris transaksi tidak ditemukan.');
+  }
+
+  const nowJakarta = new Intl.DateTimeFormat('id-ID', {
+    timeZone: 'Asia/Jakarta',
+    dateStyle: 'short',
+    timeStyle: 'medium',
+  }).format(new Date());
+
+  const cleanDate = data.date ? `'${data.date.replace(/^'/, '')}` : String(existingRow[0] || '');
+  const updatedRow = [
+    cleanDate,
+    data.type,
+    data.category || 'Lain-lain',
+    Number(data.amount) || 0,
+    data.description || '-',
+    data.noteLink !== undefined ? data.noteLink || '-' : String(existingRow[5] || '-'),
+    String(existingRow[6] || nowJakarta),
+  ];
+
+  await sheets.spreadsheets.values.update({
+    spreadsheetId,
+    range: `'${cleanBook}'!A${rowNumber}:G${rowNumber}`,
+    valueInputOption: 'USER_ENTERED',
+    requestBody: { values: [updatedRow] },
+  });
+}
+
+export async function deleteTransactionByRow(
+  bookName: string,
+  rowNumber: number
+): Promise<void> {
+  const cleanBook = sanitizeBookName(bookName || DEFAULT_BOOK_NAME);
+  await deleteSheetRowByName(cleanBook, rowNumber);
 }
 
 

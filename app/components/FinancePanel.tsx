@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { WebFinanceData } from '@/lib/types';
+import { WebFinanceData, WebTransactionItem } from '@/lib/types';
+import { downloadCsv, printReport } from '@/lib/exportReport';
 
 function formatRupiah(amount: number): string {
   return new Intl.NumberFormat('id-ID', {
@@ -44,7 +45,8 @@ export default function FinancePanel({
   const [typeFilter, setTypeFilter] = useState<'all' | 'Pemasukan' | 'Pengeluaran'>('all');
   const [monthFilter, setMonthFilter] = useState('all');
   const [yearFilter, setYearFilter] = useState('all');
-  const [modal, setModal] = useState<'add' | 'scan' | 'book' | 'transfer' | null>(null);
+  const [modal, setModal] = useState<'add' | 'edit' | 'scan' | 'book' | 'transfer' | null>(null);
+  const [editingTx, setEditingTx] = useState<WebTransactionItem | null>(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -116,11 +118,106 @@ export default function FinancePanel({
     return { masuk, keluar, saldo: masuk - keluar, count: filtered.length };
   }, [filtered]);
 
+  const openEditTx = (tx: WebTransactionItem) => {
+    setEditingTx(tx);
+    setTxBook(tx.book);
+    setTxType(tx.type);
+    setTxAmount(String(tx.amount || ''));
+    setTxCategory(tx.category || 'Lain-lain');
+    setTxDesc(tx.description || '');
+    setTxDate(tx.date || new Date().toISOString().slice(0, 10));
+    setTxFile(null);
+    setModal('edit');
+  };
+
+  const handleDeleteTx = async (tx: WebTransactionItem) => {
+    if (!tx.rowNumber) return;
+    if (!confirm(`Hapus transaksi "${tx.description}" (${formatRupiah(tx.amount)})?`)) return;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(
+        `/api/finances?book=${encodeURIComponent(tx.book)}&rowNumber=${tx.rowNumber}`,
+        { method: 'DELETE' }
+      );
+      const json = await res.json();
+      if (!json.success) throw new Error(json.error);
+      setFeedback({ ok: true, text: json.message });
+      onRefresh();
+    } catch (err: any) {
+      setFeedback({ ok: false, text: err?.message || 'Gagal menghapus transaksi' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleExportCsv = () => {
+    downloadCsv(
+      `lpj-keuangan-${selectedBook}-${new Date().toISOString().slice(0, 10)}.csv`,
+      ['Tanggal', 'Pos/Buku', 'Jenis', 'Kategori', 'Keterangan', 'Nominal', 'Link Nota'],
+      filtered.map((tx) => [
+        tx.date,
+        tx.book,
+        tx.type,
+        tx.category,
+        tx.description,
+        tx.type === 'Pemasukan' ? tx.amount : -tx.amount,
+        tx.noteLink || '',
+      ])
+    );
+  };
+
+  const handlePrintPdf = () => {
+    printReport({
+      title: `Laporan Keuangan (${selectedBook})`,
+      subtitle: `Total ${filtered.length} transaksi terfilter`,
+      summaryItems: [
+        { label: 'Total Pemasukan', value: formatRupiah(summary.masuk) },
+        { label: 'Total Pengeluaran', value: formatRupiah(summary.keluar) },
+        { label: 'Saldo Bersih', value: formatRupiah(summary.saldo) },
+      ],
+      headers: ['Tanggal', 'Pos', 'Jenis', 'Kategori', 'Keterangan', 'Nominal'],
+      rows: filtered.map((tx) => [
+        tx.date,
+        tx.book,
+        tx.type,
+        tx.category,
+        tx.description,
+        `${tx.type === 'Pemasukan' ? '+' : '-'}${formatRupiah(tx.amount)}`,
+      ]),
+    });
+  };
+
   const submitAddTx = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setFeedback(null);
     try {
+      if (modal === 'edit' && editingTx?.rowNumber) {
+        const res = await fetch('/api/finances', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            book: editingTx.book,
+            rowNumber: editingTx.rowNumber,
+            type: txType,
+            amount: Number(txAmount),
+            category: txCategory,
+            description: txDesc,
+            date: txDate,
+          }),
+        });
+        const json = await res.json();
+        if (!json.success) throw new Error(json.error);
+        setFeedback({ ok: true, text: json.message });
+        setEditingTx(null);
+        setTxAmount('');
+        setTxDesc('');
+        setModal(null);
+        onRefresh();
+        return;
+      }
+
       const fd = new FormData();
       fd.append('action', 'add_transaction');
       fd.append('book', txBook || (selectedBook === 'Semua' ? 'Kas' : selectedBook));
@@ -281,6 +378,9 @@ export default function FinancePanel({
             type="button"
             className="p-btn p-btn-primary"
             onClick={() => {
+              setEditingTx(null);
+              setTxAmount('');
+              setTxDesc('');
               setTxBook(selectedBook === 'Semua' ? books[0] || 'Kas' : selectedBook);
               setModal('add');
             }}
@@ -303,6 +403,12 @@ export default function FinancePanel({
           </button>
           <button type="button" className="p-btn p-btn-outline" onClick={() => setModal('book')}>
             + Pos Baru
+          </button>
+          <button type="button" className="p-btn p-btn-outline" onClick={handleExportCsv} disabled={filtered.length === 0}>
+            ⬇ CSV
+          </button>
+          <button type="button" className="p-btn p-btn-outline" onClick={handlePrintPdf} disabled={filtered.length === 0}>
+            🖨 PDF
           </button>
         </div>
       </div>
@@ -384,18 +490,19 @@ export default function FinancePanel({
                 <th>Keterangan</th>
                 <th style={{ textAlign: 'right' }}>Nominal</th>
                 <th>Nota</th>
+                <th style={{ textAlign: 'right' }}>Aksi</th>
               </tr>
             </thead>
             <tbody>
               {loading && !data ? (
                 <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', padding: 32, color: '#64748B' }}>
+                  <td colSpan={7} style={{ textAlign: 'center', padding: 32, color: '#64748B' }}>
                     Memuat data keuangan...
                   </td>
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', padding: 32, color: '#64748B' }}>
+                  <td colSpan={7} style={{ textAlign: 'center', padding: 32, color: '#64748B' }}>
                     Belum ada transaksi yang cocok dengan filter.
                   </td>
                 </tr>
@@ -428,6 +535,32 @@ export default function FinancePanel({
                         </a>
                       ) : (
                         <span style={{ color: '#94A3B8' }}>-</span>
+                      )}
+                    </td>
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      {tx.rowNumber ? (
+                        <div style={{ display: 'inline-flex', gap: 6 }}>
+                          <button
+                            type="button"
+                            className="p-btn p-btn-outline"
+                            style={{ padding: '4px 9px', fontSize: 12, minHeight: 28 }}
+                            onClick={() => openEditTx(tx)}
+                            disabled={busy}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="p-btn p-btn-outline"
+                            style={{ padding: '4px 9px', fontSize: 12, minHeight: 28, color: '#B91C1C', borderColor: '#FECACA' }}
+                            onClick={() => handleDeleteTx(tx)}
+                            disabled={busy}
+                          >
+                            Hapus
+                          </button>
+                        </div>
+                      ) : (
+                        <span style={{ color: '#94A3B8', fontSize: 12 }}>-</span>
                       )}
                     </td>
                   </tr>
@@ -470,16 +603,38 @@ export default function FinancePanel({
                   <span>{tx.category}</span>
                   <span>• {tx.date}</span>
                 </div>
-                {tx.noteLink && (
-                  <a
-                    href={tx.noteLink}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{ color: 'var(--accent)', fontWeight: 700 }}
-                  >
-                    📸 Lihat Nota
-                  </a>
-                )}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  {tx.noteLink && (
+                    <a
+                      href={tx.noteLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ color: 'var(--accent)', fontWeight: 700 }}
+                    >
+                      📸 Lihat Nota
+                    </a>
+                  )}
+                  {tx.rowNumber && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => openEditTx(tx)}
+                        disabled={busy}
+                        style={{ background: 'none', border: 'none', color: '#0369A1', fontWeight: 700, fontSize: 12, cursor: 'pointer', padding: 0 }}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteTx(tx)}
+                        disabled={busy}
+                        style={{ background: 'none', border: 'none', color: '#B91C1C', fontWeight: 700, fontSize: 12, cursor: 'pointer', padding: 0 }}
+                      >
+                        Hapus
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
             </div>
           ))
@@ -510,6 +665,7 @@ export default function FinancePanel({
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
               <h3 style={{ margin: 0, fontSize: 18 }}>
                 {modal === 'add' && 'Catat Transaksi Baru'}
+                {modal === 'edit' && 'Edit Transaksi'}
                 {modal === 'scan' && 'Scan Foto Nota dengan AI'}
                 {modal === 'book' && 'Buat Pos Keuangan Baru'}
                 {modal === 'transfer' && 'Pindah Saldo Antar Pos'}
@@ -523,7 +679,7 @@ export default function FinancePanel({
               </button>
             </div>
 
-            {modal === 'add' && (
+            {(modal === 'add' || modal === 'edit') && (
               <form onSubmit={submitAddTx} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <div className="p-grid-2">
                   <div>
@@ -535,7 +691,7 @@ export default function FinancePanel({
                   </div>
                   <div>
                     <label style={{ fontSize: 12, fontWeight: 600 }}>Pos / Buku</label>
-                    <select className="p-select" value={txBook} onChange={(e) => setTxBook(e.target.value)}>
+                    <select className="p-select" value={txBook} onChange={(e) => setTxBook(e.target.value)} disabled={modal === 'edit'}>
                       {books.map((b) => <option key={b} value={b}>{b}</option>)}
                     </select>
                   </div>
@@ -560,12 +716,14 @@ export default function FinancePanel({
                   <label style={{ fontSize: 12, fontWeight: 600 }}>Keterangan</label>
                   <input className="p-input" required value={txDesc} onChange={(e) => setTxDesc(e.target.value)} placeholder="Contoh: Beli ATK rapat" />
                 </div>
-                <div>
-                  <label style={{ fontSize: 12, fontWeight: 600 }}>Foto Nota (Opsional)</label>
-                  <input className="p-input" type="file" accept="image/*" onChange={(e) => setTxFile(e.target.files?.[0] || null)} />
-                </div>
+                {modal === 'add' && (
+                  <div>
+                    <label style={{ fontSize: 12, fontWeight: 600 }}>Foto Nota (Opsional)</label>
+                    <input className="p-input" type="file" accept="image/*" onChange={(e) => setTxFile(e.target.files?.[0] || null)} />
+                  </div>
+                )}
                 <button type="submit" className="p-btn p-btn-primary" disabled={busy}>
-                  {busy ? 'Menyimpan...' : 'Simpan Transaksi'}
+                  {busy ? 'Menyimpan...' : modal === 'edit' ? 'Simpan Perubahan' : 'Simpan Transaksi'}
                 </button>
               </form>
             )}

@@ -4,6 +4,8 @@ import {
   getAllInventaris,
   getInventarisStats,
   tambahInventaris,
+  updateInventarisByRow,
+  deleteInventarisByRow,
   DAFTAR_UNIT,
   normalisasiUnit,
 } from '@/lib/inventaris';
@@ -177,6 +179,81 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { success: false, error: error?.message || 'Gagal menambahkan barang inventaris' },
       { status: 500 }
+    );
+  }
+}
+
+export async function PUT(request: Request) {
+  try {
+    const auth = authorize(request, 'inventaris');
+    if (!auth.ok) return auth.response;
+
+    const body = await request.json();
+    const rowNumber = Number(body?.rowNumber || 0);
+    const namaBarang = String(body?.namaBarang || '').trim();
+    const unit = auth.config.permissions.unitOnly || String(body?.unit || 'DKC').trim();
+
+    if (!rowNumber || rowNumber < 2 || !namaBarang) {
+      return NextResponse.json(
+        { success: false, error: 'Row dan nama barang wajib diisi.' },
+        { status: 400 }
+      );
+    }
+
+    const item = await updateInventarisByRow(
+      rowNumber,
+      {
+        namaBarang,
+        unit,
+        jumlah: body?.jumlah || '1',
+        tahun: body?.tahun || new Date().getFullYear(),
+        sumber: body?.sumber || '-',
+        kondisi: body?.kondisi || 'Baik',
+        foto: body?.foto,
+        keterangan: body?.keterangan || '-',
+      },
+      auth.config.permissions.unitOnly ?? undefined
+    );
+
+    return NextResponse.json({
+      success: true,
+      message: 'Barang inventaris berhasil diperbarui.',
+      item,
+    });
+  } catch (error: any) {
+    console.error('Error updating inventaris:', error);
+    return NextResponse.json(
+      { success: false, error: error?.message || 'Gagal memperbarui barang inventaris' },
+      { status: error?.message?.includes('Akses ditolak') ? 403 : 500 }
+    );
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const auth = authorize(request, 'inventaris');
+    if (!auth.ok) return auth.response;
+
+    const { searchParams } = new URL(request.url);
+    const rowNumber = Number(searchParams.get('rowNumber') || 0);
+
+    if (!rowNumber || rowNumber < 2) {
+      return NextResponse.json(
+        { success: false, error: 'Nomor baris tidak valid.' },
+        { status: 400 }
+      );
+    }
+
+    await deleteInventarisByRow(rowNumber, auth.config.permissions.unitOnly ?? undefined);
+    return NextResponse.json({
+      success: true,
+      message: 'Barang inventaris berhasil dihapus.',
+    });
+  } catch (error: any) {
+    console.error('Error deleting inventaris:', error);
+    return NextResponse.json(
+      { success: false, error: error?.message || 'Gagal menghapus barang inventaris' },
+      { status: error?.message?.includes('Akses ditolak') ? 403 : 500 }
     );
   }
 }

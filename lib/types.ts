@@ -84,6 +84,7 @@ export interface UserAccessRecord {
 
 export interface WebTransactionItem {
   id: string;
+  rowNumber?: number;
   book: string;
   date: string;
   type: 'Pemasukan' | 'Pengeluaran';
