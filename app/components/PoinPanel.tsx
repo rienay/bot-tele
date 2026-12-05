@@ -159,161 +159,166 @@ export default function PoinPanel({
       {/* Cosmic Leaderboard Container */}
       <div
         style={{
-          borderRadius: 24,
+          borderRadius: 22,
           overflow: 'hidden',
           background:
-            'radial-gradient(circle at 50% 18%, rgba(168, 85, 247, 0.38) 0%, rgba(45, 22, 102, 0.96) 48%, #140E33 100%)',
+            'radial-gradient(circle at 50% 42%, rgba(139, 92, 246, 0.26) 0%, #17103B 46%, #0D0924 100%)',
           color: '#FFFFFF',
-          boxShadow: '0 18px 42px rgba(20, 14, 51, 0.35)',
-          border: '1px solid rgba(192, 132, 252, 0.25)',
+          boxShadow: '0 16px 38px rgba(13, 9, 36, 0.35)',
+          border: '1px solid rgba(167, 139, 250, 0.22)',
         }}
       >
-        {/* Top Controls */}
+        {/* Top Controls: 2 neat rows on mobile, crisp high contrast */}
         <div
           style={{
-            padding: '16px 16px 8px',
+            padding: '14px 14px 6px',
             display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
+            flexDirection: 'column',
             gap: 10,
-            flexWrap: 'wrap',
           }}
         >
-          <div style={{ display: 'inline-flex', background: 'rgba(255,255,255,0.09)', padding: 4, borderRadius: 12, gap: 4 }}>
-            <button
-              type="button"
-              onClick={() => setMode('anggota')}
-              style={{
-                border: 'none',
-                borderRadius: 9,
-                padding: '6px 14px',
-                fontSize: 12.5,
-                fontWeight: 700,
-                cursor: 'pointer',
-                background: mode === 'anggota' ? 'linear-gradient(135deg, #A855F7, #EC4899)' : 'transparent',
-                color: '#FFFFFF',
-              }}
-            >
-              Anggota
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('unit')}
-              style={{
-                border: 'none',
-                borderRadius: 9,
-                padding: '6px 14px',
-                fontSize: 12.5,
-                fontWeight: 700,
-                cursor: 'pointer',
-                background: mode === 'unit' ? 'linear-gradient(135deg, #A855F7, #EC4899)' : 'transparent',
-                color: '#FFFFFF',
-              }}
-            >
-              Unit &amp; DKC
-            </button>
+          {/* Row 1: Mode toggle + compact Export/Refresh */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <div style={{ display: 'inline-flex', background: 'rgba(255,255,255,0.08)', padding: 3, borderRadius: 11, gap: 3 }}>
+              <button
+                type="button"
+                onClick={() => setMode('anggota')}
+                style={{
+                  border: 'none',
+                  borderRadius: 8,
+                  padding: '6px 12px',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  background: mode === 'anggota' ? 'linear-gradient(135deg, #A855F7, #EC4899)' : 'transparent',
+                  color: '#FFFFFF',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                Anggota
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode('unit')}
+                style={{
+                  border: 'none',
+                  borderRadius: 8,
+                  padding: '6px 12px',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  background: mode === 'unit' ? 'linear-gradient(135deg, #A855F7, #EC4899)' : 'transparent',
+                  color: '#FFFFFF',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                Unit &amp; DKC
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                disabled={rankedList.length === 0}
+                style={{
+                  border: '1px solid rgba(255,255,255,0.18)',
+                  background: 'rgba(255,255,255,0.08)',
+                  color: '#F8FAFC',
+                  borderRadius: 8,
+                  padding: '6px 9px',
+                  fontSize: 11,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                CSV
+              </button>
+              <button
+                type="button"
+                onClick={handlePrintPdf}
+                disabled={rankedList.length === 0}
+                style={{
+                  border: '1px solid rgba(255,255,255,0.18)',
+                  background: 'rgba(255,255,255,0.08)',
+                  color: '#F8FAFC',
+                  borderRadius: 8,
+                  padding: '6px 9px',
+                  fontSize: 11,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                PDF
+              </button>
+              <button
+                type="button"
+                onClick={loadData}
+                disabled={loading}
+                style={{
+                  border: '1px solid rgba(255,255,255,0.18)',
+                  background: 'rgba(255,255,255,0.08)',
+                  color: '#F8FAFC',
+                  borderRadius: 8,
+                  padding: '6px 9px',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+                aria-label="Segarkan klasemen"
+              >
+                {loading ? '…' : '↻'}
+              </button>
+            </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-            <div style={{ display: 'inline-flex', background: 'rgba(255,255,255,0.09)', padding: 3, borderRadius: 10, gap: 2 }}>
-              {(['Semua', 'DKC', 'Unit'] as const).map((kat) => (
-                <button
-                  key={kat}
-                  type="button"
-                  onClick={() => setKategoriFilter(kat)}
-                  style={{
-                    border: 'none',
-                    borderRadius: 8,
-                    padding: '5px 10px',
-                    fontSize: 11.5,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    background: kategoriFilter === kat ? '#7C3AED' : 'transparent',
-                    color: kategoriFilter === kat ? '#FFFFFF' : '#CBD5E1',
-                  }}
-                >
-                  {kat}
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={handleExportCsv}
-              disabled={rankedList.length === 0}
-              style={{
-                border: '1px solid rgba(255,255,255,0.2)',
-                background: 'rgba(255,255,255,0.08)',
-                color: '#FFFFFF',
-                borderRadius: 9,
-                padding: '5px 9px',
-                fontSize: 11.5,
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
-            >
-              ⬇ CSV
-            </button>
-            <button
-              type="button"
-              onClick={handlePrintPdf}
-              disabled={rankedList.length === 0}
-              style={{
-                border: '1px solid rgba(255,255,255,0.2)',
-                background: 'rgba(255,255,255,0.08)',
-                color: '#FFFFFF',
-                borderRadius: 9,
-                padding: '5px 9px',
-                fontSize: 11.5,
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
-            >
-              🖨 PDF
-            </button>
-            <button
-              type="button"
-              onClick={loadData}
-              disabled={loading}
-              style={{
-                border: '1px solid rgba(255,255,255,0.2)',
-                background: 'rgba(255,255,255,0.08)',
-                color: '#FFFFFF',
-                borderRadius: 9,
-                padding: '5px 10px',
-                fontSize: 12,
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
-              aria-label="Segarkan klasemen"
-            >
-              {loading ? '…' : '↻'}
-            </button>
+          {/* Row 2: Full-width Kategori Segmented Pill */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', background: 'rgba(255,255,255,0.07)', padding: 3, borderRadius: 10, gap: 3 }}>
+            {(['Semua', 'DKC', 'Unit'] as const).map((kat) => (
+              <button
+                key={kat}
+                type="button"
+                onClick={() => setKategoriFilter(kat)}
+                style={{
+                  border: 'none',
+                  borderRadius: 8,
+                  padding: '6px 8px',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  background: kategoriFilter === kat ? '#7C3AED' : 'transparent',
+                  color: kategoriFilter === kat ? '#FFFFFF' : '#CBD5E1',
+                }}
+              >
+                {kat}
+              </button>
+            ))}
           </div>
         </div>
 
         {/* 3D Podium Top 3 */}
         {loading && rankedList.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '56px 16px', color: '#CBD5E1', fontSize: 14 }}>
+          <div style={{ textAlign: 'center', padding: '48px 16px', color: '#CBD5E1', fontSize: 14 }}>
             Memuat klasemen poin...
           </div>
         ) : rankedList.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '56px 16px', color: '#CBD5E1', fontSize: 14 }}>
+          <div style={{ textAlign: 'center', padding: '48px 16px', color: '#CBD5E1', fontSize: 14 }}>
             Belum ada poin piket tercatat. Upload foto piket di menu Piket untuk mulai mengumpulkan poin!
           </div>
         ) : (
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: '1fr 1.12fr 1fr',
+              gridTemplateColumns: '1fr 1.15fr 1fr',
               alignItems: 'end',
-              gap: 8,
-              padding: '22px 14px 0',
-              maxWidth: 540,
+              gap: 6,
+              padding: `20px 12px ${rest.length === 0 ? 18 : 0}px`,
+              maxWidth: 500,
               margin: '0 auto',
             }}
           >
             {podiumSlots.map(({ rank, entry, height, stars }) => {
-              const avatarSize = rank === 1 ? 76 : 64;
+              const avatarSize = rank === 1 ? 72 : 58;
               const [c1, c2] = getAvatarGradient(entry?.title || String(rank));
               return (
                 <div
@@ -322,16 +327,16 @@ export default function PoinPanel({
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
-                    opacity: entry ? 1 : 0.35,
+                    opacity: entry ? 1 : 0.45,
                   }}
                 >
                   {/* Star Crown */}
                   <div
                     style={{
-                      fontSize: rank === 1 ? 16 : 13,
-                      color: '#F472B6',
-                      textShadow: '0 0 10px rgba(244,114,182,0.85)',
-                      marginBottom: -8,
+                      fontSize: rank === 1 ? 15 : 12,
+                      color: '#F9A8D4',
+                      textShadow: '0 0 8px rgba(236, 72, 153, 0.9)',
+                      marginBottom: -7,
                       zIndex: 3,
                       letterSpacing: 1,
                     }}
@@ -352,8 +357,8 @@ export default function PoinPanel({
                           : 'linear-gradient(135deg, #C084FC, #EC4899)',
                       boxShadow:
                         rank === 1
-                          ? '0 0 24px rgba(236, 72, 153, 0.55)'
-                          : '0 0 16px rgba(168, 85, 247, 0.4)',
+                          ? '0 0 20px rgba(236, 72, 153, 0.5)'
+                          : '0 0 12px rgba(168, 85, 247, 0.35)',
                       zIndex: 2,
                     }}
                   >
@@ -362,14 +367,14 @@ export default function PoinPanel({
                         width: '100%',
                         height: '100%',
                         borderRadius: '50%',
-                        background: `linear-gradient(135deg, ${c1}, ${c2})`,
+                        background: entry ? `linear-gradient(135deg, ${c1}, ${c2})` : '#1F1847',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         fontWeight: 800,
-                        fontSize: rank === 1 ? 22 : 18,
+                        fontSize: rank === 1 ? 21 : 16,
                         color: '#FFFFFF',
-                        border: '2px solid #1E1348',
+                        border: '2px solid #150E36',
                       }}
                     >
                       {entry ? getInitials(entry.title) : '-'}
@@ -379,10 +384,10 @@ export default function PoinPanel({
                   {/* Name */}
                   <div
                     style={{
-                      marginTop: 8,
-                      marginBottom: 10,
+                      marginTop: 7,
+                      marginBottom: 8,
                       fontWeight: 700,
-                      fontSize: rank === 1 ? 14 : 12.5,
+                      fontSize: rank === 1 ? 13.5 : 12,
                       textAlign: 'center',
                       color: '#F8FAFC',
                       lineHeight: 1.2,
@@ -401,30 +406,30 @@ export default function PoinPanel({
                   <div
                     style={{
                       width: '100%',
-                      height,
-                      borderRadius: '14px 14px 0 0',
+                      height: rank === 1 ? 148 : rank === 2 ? 112 : 88,
+                      borderRadius: rest.length === 0 ? '14px' : '14px 14px 0 0',
                       background:
                         rank === 1
-                          ? 'linear-gradient(180deg, #C084FC 0%, #9333EA 42%, #6B21A8 100%)'
-                          : 'linear-gradient(180deg, #A855F7 0%, #7E22CE 55%, #581C87 100%)',
+                          ? 'linear-gradient(180deg, #C084FC 0%, #9333EA 42%, #581C87 100%)'
+                          : 'linear-gradient(180deg, #A855F7 0%, #7E22CE 55%, #4C1D95 100%)',
                       boxShadow:
                         rank === 1
-                          ? 'inset 0 4px 0 rgba(255,255,255,0.35), 0 -6px 24px rgba(168, 85, 247, 0.4)'
+                          ? 'inset 0 4px 0 rgba(255,255,255,0.38), 0 -4px 18px rgba(168, 85, 247, 0.35)'
                           : 'inset 0 3px 0 rgba(255,255,255,0.28)',
                       position: 'relative',
                       overflow: 'hidden',
                       display: 'flex',
                       flexDirection: 'column',
                       alignItems: 'center',
-                      paddingTop: 14,
+                      paddingTop: 12,
                     }}
                   >
-                    <GoldCoin size={rank === 1 ? 30 : 24} />
+                    <GoldCoin size={rank === 1 ? 28 : 22} />
                     <div
                       style={{
-                        marginTop: 6,
+                        marginTop: 5,
                         fontWeight: 800,
-                        fontSize: rank === 1 ? 18 : 15,
+                        fontSize: rank === 1 ? 17 : 14,
                         color: '#FFFFFF',
                         zIndex: 2,
                       }}
@@ -434,11 +439,11 @@ export default function PoinPanel({
                     <div
                       style={{
                         position: 'absolute',
-                        bottom: -14,
+                        bottom: 4,
                         fontWeight: 900,
-                        fontSize: rank === 1 ? 92 : 70,
+                        fontSize: rank === 1 ? 60 : 46,
                         lineHeight: 1,
-                        color: 'rgba(46, 16, 101, 0.35)',
+                        color: 'rgba(30, 11, 68, 0.32)',
                         userSelect: 'none',
                         pointerEvents: 'none',
                       }}
@@ -452,25 +457,20 @@ export default function PoinPanel({
           </div>
         )}
 
-        {/* Bottom Sheet: Rank 4+ */}
-        {rankedList.length > 0 && (
+        {/* Bottom Sheet: Rank 4+ (hanya tampil jika ada peringkat #4+) */}
+        {rest.length > 0 && (
           <div
             style={{
-              background: '#17113A',
+              background: '#140F33',
               borderTop: '2px solid rgba(168, 85, 247, 0.35)',
-              borderRadius: '22px 22px 0 0',
-              padding: '16px 14px 18px',
+              borderRadius: '20px 20px 0 0',
+              padding: '14px 12px 16px',
               display: 'flex',
               flexDirection: 'column',
-              gap: 10,
+              gap: 9,
             }}
           >
-            {rest.length === 0 ? (
-              <div style={{ textAlign: 'center', fontSize: 12.5, color: '#94A3B8', padding: '8px 0' }}>
-                Peringkat #4 dan seterusnya akan muncul di sini seiring bertambahnya peserta piket.
-              </div>
-            ) : (
-              rest.map((item, idx) => {
+            {rest.map((item, idx) => {
                 const rankNum = idx + 4;
                 const [c1, c2] = getAvatarGradient(item.title);
                 const level = getLevel(item.totalPoin);
@@ -559,8 +559,7 @@ export default function PoinPanel({
                     </div>
                   </div>
                 );
-              })
-            )}
+            })}
           </div>
         )}
       </div>
