@@ -422,6 +422,10 @@ export async function catatPembayaranKas(
     console.warn('Gagal mencatat transaksi iuran ke tab Kas:', err);
   }
 
+  await syncKasMatrixSheet(tahun).catch((e) =>
+    console.warn('Gagal sinkronisasi Rekap_Kas:', e)
+  );
+
   return {
     success: true,
     message: `✅ Pembayaran kas berhasil dicatat!`,
@@ -780,8 +784,128 @@ export async function batalPembayaranKas(
     range: `'${SHEET_KAS_ANGGOTA}'!A${targetRowIndex}:G${targetRowIndex}`,
   });
 
+  await syncKasMatrixSheet(tahun).catch((e) =>
+    console.warn('Gagal sinkronisasi Rekap_Kas:', e)
+  );
+
   return {
     success: true,
     message: `Pembayaran kas ${namaQuery} bulan ${bulan} ${tahun} dibatalkan.`,
   };
+}
+
+const BULAN_SHORT_LABELS = ['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES'];
+
+function formatShortTgl(raw: string): string {
+  const m = String(raw || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[3]}/${m[2]}/${m[1].slice(2)}`;
+  return String(raw || '').trim();
+}
+
+/**
+ * Menyinkronkan sheet matrix rekap kas per tahun (`Rekap_Kas_2026`, dll.)
+ * Format tabel: Nama Anggota | Jabatan | Status | JAN..DES | Total Bayar | Kurang (tanpa warna).
+ */
+export async function syncKasMatrixSheet(
+  tahun: number = new Date().getFullYear()
+): Promise<void> {
+  await ensureAnggotaSheets();
+  const daftarAnggota = await getDaftarAnggota(false);
+  const auth = getGoogleAuth();
+  const sheets = google.sheets({ version: 'v4', auth });
+  const spreadsheetId = getSpreadsheetId();
+
+  const sheetTitle = `Rekap_Kas_${tahun}`;
+  const meta = await sheets.spreadsheets.get({
+    spreadsheetId,
+    fields: 'sheets.properties.title',
+  });
+  const exists = meta.data.sheets?.some((s) => s.properties?.title === sheetTitle);
+  if (!exists) {
+    await sheets.spreadsheets.batchUpdate({
+      spreadsheetId,
+      requestBody: {
+        requests: [{ addSheet: { properties: { title: sheetTitle } } }],
+      },
+    });
+  }
+
+  const resKas = await sheets.spreadsheets.values.get({
+    spreadsheetId,
+    range: `'${SHEET_KAS_ANGGOTA}'!A2:E`,
+  });
+  const kasRows = resKas.data.values || [];
+
+  // Map namaLower -> Map bulan -> { nominal, tgl }
+  const paidByMember = new Map<string, Map<string, { nominal: number; tgl: string }>>();
+  for (const row of kasRows) {
+    const rNama = row[0] ? String(row[0]).trim().toLowerCase() : '';
+    const rBulan = row[1] ? String(row[1]).trim() : '';
+    const rTahun = row[2] ? parseInt(String(row[2]).trim(), 10) : 0;
+    const rNominal = row[3]
+      ? parseFloat(String(row[3]).replace(/[^0-9.]/g, '')) || NOMINAL_IURAN_DEFAULT
+      : NOMINAL_IURAN_DEFAULT;
+    const rTgl = row[4] ? String(row[4]).trim() : '';
+
+    if (!rNama || rTahun !== tahun) continue;
+    const bNormal = normalisasiBulan(rBulan);
+    if (!bNormal) continue;
+
+    if (!paidByMember.has(rNama)) {
+      paidByMember.set(rNama, new Map());
+    }
+    const mMap = paidByMember.get(rNama)!;
+    if (!mMap.has(bNormal)) {
+      mMap.set(bNormal, { nominal: rNominal, tgl: rTgl });
+    }
+  }
+
+  const headerRow = [
+    'Nama Anggota',
+    'Jabatan',
+    'Status',
+    ...BULAN_SHORT_LABELS,
+    'Total Bayar',
+    'Kurang',
+  ];
+
+  const targetTahunan = 12 * NOMINAL_IURAN_DEFAULT;
+  const bodyRows = daftarAnggota.map((a) => {
+    const mMap = paidByMember.get(a.nama.toLowerCase());
+    let totalBayar = 0;
+
+    const monthCells = DAFTAR_BULAN.map((bFull) => {
+      const info = mMap?.get(bFull);
+      if (info) {
+        totalBayar += info.nominal;
+        const rp = `Rp${info.nominal.toLocaleString('id-ID')}`;
+        const tgl = formatShortTgl(info.tgl);
+        return tgl ? `${rp}\nLUNAS (${tgl})` : `${rp}\nLUNAS`;
+      }
+      return 'Rp0\nBELUM BAYAR';
+    });
+
+    const kurang = Math.max(0, targetTahunan - totalBayar);
+    return [
+      a.nama,
+      a.jabatan || 'Anggota',
+      a.status || 'Aktif',
+      ...monthCells,
+      `Rp${totalBayar.toLocaleString('id-ID')}`,
+      `Rp${kurang.toLocaleString('id-ID')}`,
+    ];
+  });
+
+  await sheets.spreadsheets.values.clear({
+    spreadsheetId,
+    range: `'${sheetTitle}'!A1:Q`,
+  });
+
+  const allValues = [headerRow, ...bodyRows];
+  await sheets.spreadsheets.values.update({
+    spreadsheetId,
+    range: `'${sheetTitle}'!A1:Q${allValues.length}`,
+    valueInputOption: 'USER_ENTERED',
+    requestBody: { values: allValues },
+  });
 }
