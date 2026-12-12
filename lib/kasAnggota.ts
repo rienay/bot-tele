@@ -741,10 +741,10 @@ async function readKasPaymentRecords(): Promise<KasPaymentRecord[]> {
       const tahun = parseInt(col1, 10) || new Date().getFullYear();
       for (let mIdx = 0; mIdx < DAFTAR_BULAN.length; mIdx++) {
         const cell = String(r[4 + mIdx] || '').trim();
-        if (!cell || !/lunas/i.test(cell)) continue;
+        if (!cell) continue;
         const firstLine = cell.split('\n')[0] || '';
-        const nominal =
-          parseFloat(firstLine.replace(/[^0-9]/g, '')) || NOMINAL_IURAN_DEFAULT;
+        const nominal = parseFloat(firstLine.replace(/[^0-9]/g, '')) || 0;
+        if (nominal <= 0) continue;
         const tgl = parseShortTglToIso(cell);
         records.push({
           nama,
@@ -793,7 +793,7 @@ async function writeKasMatrixToSheet(
   }
   const years = Array.from(yearsSet).sort((a, b) => b - a);
 
-  const bodyRows: string[][] = [];
+  const bodyRows: Array<Array<string | number>> = [];
   const targetTahunan = 12 * NOMINAL_IURAN_DEFAULT;
 
   for (const tahun of years) {
@@ -810,26 +810,24 @@ async function writeKasMatrixToSheet(
       const mMap = paidByMember.get(a.nama.toLowerCase());
       let totalBayar = 0;
 
-      const monthCells = DAFTAR_BULAN.map((bFull) => {
+      const monthCells: number[] = DAFTAR_BULAN.map((bFull) => {
         const info = mMap?.get(bFull);
-        if (info) {
+        if (info && info.nominal > 0) {
           totalBayar += info.nominal;
-          const rp = `Rp${info.nominal.toLocaleString('id-ID')}`;
-          const tgl = formatShortTgl(info.tgl);
-          return tgl ? `${rp}\nLUNAS (${tgl})` : `${rp}\nLUNAS`;
+          return info.nominal;
         }
-        return 'Rp0\nBELUM BAYAR';
+        return 0;
       });
 
       const kurang = Math.max(0, targetTahunan - totalBayar);
       bodyRows.push([
         a.nama,
-        String(tahun),
+        tahun,
         a.jabatan || 'Anggota',
         a.status || 'Aktif',
         ...monthCells,
-        `Rp${totalBayar.toLocaleString('id-ID')}`,
-        `Rp${kurang.toLocaleString('id-ID')}`,
+        totalBayar,
+        kurang,
       ]);
     }
   }
@@ -866,15 +864,42 @@ async function writeKasMatrixToSheet(
         },
       },
       { updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: 0, endIndex: 1 }, properties: { pixelSize: 190 }, fields: 'pixelSize' } },
-      { updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: 1, endIndex: 2 }, properties: { pixelSize: 70 }, fields: 'pixelSize' } },
+      { updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: 1, endIndex: 2 }, properties: { pixelSize: 80 }, fields: 'pixelSize' } },
       { updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: 2, endIndex: 3 }, properties: { pixelSize: 150 }, fields: 'pixelSize' } },
       { updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: 3, endIndex: 4 }, properties: { pixelSize: 80 }, fields: 'pixelSize' } },
-      { updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: 4, endIndex: 16 }, properties: { pixelSize: 120 }, fields: 'pixelSize' } },
+      { updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: 4, endIndex: 16 }, properties: { pixelSize: 100 }, fields: 'pixelSize' } },
       { updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: 16, endIndex: 18 }, properties: { pixelSize: 115 }, fields: 'pixelSize' } },
-      { updateDimensionProperties: { range: { sheetId, dimension: 'ROWS', startIndex: 0, endIndex: 1 }, properties: { pixelSize: 36 }, fields: 'pixelSize' } },
+      { updateDimensionProperties: { range: { sheetId, dimension: 'ROWS', startIndex: 0, endIndex: 1 }, properties: { pixelSize: 34 }, fields: 'pixelSize' } },
       ...(totalRows > 1
-        ? [{ updateDimensionProperties: { range: { sheetId, dimension: 'ROWS', startIndex: 1, endIndex: totalRows }, properties: { pixelSize: 44 }, fields: 'pixelSize' } }]
+        ? [{ updateDimensionProperties: { range: { sheetId, dimension: 'ROWS', startIndex: 1, endIndex: totalRows }, properties: { pixelSize: 30 }, fields: 'pixelSize' } }]
         : []),
+      {
+        setBasicFilter: {
+          filter: {
+            range: {
+              sheetId,
+              startRowIndex: 0,
+              endRowIndex: totalRows,
+              startColumnIndex: 0,
+              endColumnIndex: 18,
+            },
+            ...(years.filter((y) => y !== defaultTahun).length > 0
+              ? {
+                  filterSpecs: [
+                    {
+                      columnIndex: 1,
+                      filterCriteria: {
+                        hiddenValues: years
+                          .filter((y) => y !== defaultTahun)
+                          .map((y) => String(y)),
+                      },
+                    },
+                  ],
+                }
+              : {}),
+          },
+        },
+      },
       {
         updateBorders: {
           range: { sheetId, startRowIndex: 0, endRowIndex: totalRows, startColumnIndex: 0, endColumnIndex: 18 },
@@ -926,6 +951,17 @@ async function writeKasMatrixToSheet(
                   },
                 },
                 fields: 'userEnteredFormat(horizontalAlignment,textFormat)',
+              },
+            },
+            {
+              repeatCell: {
+                range: { sheetId, startRowIndex: 1, endRowIndex: totalRows, startColumnIndex: 4, endColumnIndex: 18 },
+                cell: {
+                  userEnteredFormat: {
+                    numberFormat: { type: 'CURRENCY', pattern: '"Rp"#,##0' },
+                  },
+                },
+                fields: 'userEnteredFormat.numberFormat',
               },
             },
             {
