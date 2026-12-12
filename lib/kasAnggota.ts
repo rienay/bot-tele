@@ -7,14 +7,15 @@ export const SHEET_KAS_ANGGOTA = 'Kas_Anggota';
 export const NOMINAL_IURAN_DEFAULT = 10_000;
 
 const HEADER_ANGGOTA = ['Nama', 'Jabatan', 'Tahun Masuk', 'Status'];
+const BULAN_SHORT_LABELS = ['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES'];
 const HEADER_KAS_ANGGOTA = [
   'Nama Anggota',
-  'Bulan',
   'Tahun',
-  'Nominal',
-  'Tanggal Bayar',
+  'Jabatan',
   'Status',
-  'Keterangan',
+  ...BULAN_SHORT_LABELS,
+  'Total Bayar',
+  'Kurang',
 ];
 
 export const DAFTAR_BULAN = [
@@ -100,12 +101,12 @@ export async function ensureAnggotaSheets(): Promise<void> {
   try {
     const res = await sheets.spreadsheets.values.get({
       spreadsheetId,
-      range: `'${SHEET_KAS_ANGGOTA}'!A1:G1`,
+      range: `'${SHEET_KAS_ANGGOTA}'!A1:R1`,
     });
     if (!res.data.values || res.data.values.length === 0) {
       await sheets.spreadsheets.values.update({
         spreadsheetId,
-        range: `'${SHEET_KAS_ANGGOTA}'!A1:G1`,
+        range: `'${SHEET_KAS_ANGGOTA}'!A1:R1`,
         valueInputOption: 'USER_ENTERED',
         requestBody: { values: [HEADER_KAS_ANGGOTA] },
       });
@@ -120,7 +121,7 @@ export async function ensureAnggotaSheets(): Promise<void> {
       });
       await sheets.spreadsheets.values.update({
         spreadsheetId,
-        range: `'${SHEET_KAS_ANGGOTA}'!A1:G1`,
+        range: `'${SHEET_KAS_ANGGOTA}'!A1:R1`,
         valueInputOption: 'USER_ENTERED',
         requestBody: { values: [HEADER_KAS_ANGGOTA] },
       });
@@ -343,68 +344,37 @@ export async function catatPembayaranKas(
     };
   }
 
-  const auth = getGoogleAuth();
-  const sheets = google.sheets({ version: 'v4', auth });
-  const spreadsheetId = getSpreadsheetId();
-
   // Cek apakah sudah pernah bayar untuk bulan dan tahun ini
-  const resKas = await sheets.spreadsheets.values.get({
-    spreadsheetId,
-    range: `'${SHEET_KAS_ANGGOTA}'!A2:E`,
-  });
+  const records = await readKasPaymentRecords();
+  const existing = records.find(
+    (r) =>
+      r.nama.toLowerCase() === foundAnggota.nama.toLowerCase() &&
+      r.bulan.toLowerCase() === bulan.toLowerCase() &&
+      r.tahun === tahun
+  );
 
-  const kasRows = resKas.data.values || [];
-  for (const row of kasRows) {
-    const rNama = row[0] ? String(row[0]).trim() : '';
-    const rBulan = row[1] ? String(row[1]).trim() : '';
-    const rTahun = row[2] ? parseInt(String(row[2]).trim(), 10) : 0;
-
-    if (
-      rNama.toLowerCase() === foundAnggota.nama.toLowerCase() &&
-      rBulan.toLowerCase() === bulan.toLowerCase() &&
-      rTahun === tahun
-    ) {
-      const rTgl = row[4] ? String(row[4]) : '';
-      return {
-        success: false,
-        message: `⚠️ *${foundAnggota.nama}* sudah tercatat LUNAS untuk kas bulan *${bulan} ${tahun}*${rTgl ? ` (dibayar tgl ${rTgl})` : ''}.`,
-        nama: foundAnggota.nama,
-        bulan,
-        tahun,
-        nominal,
-      };
-    }
+  if (existing) {
+    return {
+      success: false,
+      message: `⚠️ *${foundAnggota.nama}* sudah tercatat LUNAS untuk kas bulan *${bulan} ${tahun}*${existing.tgl ? ` (dibayar tgl ${existing.tgl})` : ''}.`,
+      nama: foundAnggota.nama,
+      bulan,
+      tahun,
+      nominal,
+    };
   }
-
-  const nowJakarta = new Intl.DateTimeFormat('id-ID', {
-    timeZone: 'Asia/Jakarta',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date());
 
   const isoToday = new Date().toISOString().slice(0, 10);
 
-  // 1. Catat ke sheet Kas_Anggota
-  await sheets.spreadsheets.values.append({
-    spreadsheetId,
-    range: `'${SHEET_KAS_ANGGOTA}'!A:G`,
-    valueInputOption: 'USER_ENTERED',
-    insertDataOption: 'INSERT_ROWS',
-    requestBody: {
-      values: [
-        [
-          foundAnggota.nama,
-          bulan,
-          tahun,
-          nominal,
-          `'${isoToday}`,
-          'Lunas',
-          keterangan,
-        ],
-      ],
-    },
+  // 1. Catat ke sheet Kas_Anggota (langsung dalam format tabel matrix)
+  records.push({
+    nama: foundAnggota.nama,
+    bulan,
+    tahun,
+    nominal,
+    tgl: isoToday,
   });
+  await writeKasMatrixToSheet(records, tahun);
 
   // 2. Masukkan otomatis sebagai transaksi Pemasukan di tab 'Kas' utama
   try {
@@ -421,10 +391,6 @@ export async function catatPembayaranKas(
   } catch (err) {
     console.warn('Gagal mencatat transaksi iuran ke tab Kas:', err);
   }
-
-  await syncKasMatrixSheet(tahun).catch((e) =>
-    console.warn('Gagal sinkronisasi Rekap_Kas:', e)
-  );
 
   return {
     success: true,
@@ -465,39 +431,20 @@ export async function cekStatusKasBulan(
   const bulan = normalisasiBulan(bulanQuery) || DAFTAR_BULAN[new Date().getMonth()];
 
   const anggotaAktif = await getDaftarAnggota(true);
-
-  const auth = getGoogleAuth();
-  const sheets = google.sheets({ version: 'v4', auth });
-  const spreadsheetId = getSpreadsheetId();
-
-  const resKas = await sheets.spreadsheets.values.get({
-    spreadsheetId,
-    range: `'${SHEET_KAS_ANGGOTA}'!A2:E`,
-  });
-
-  const kasRows = resKas.data.values || [];
+  const records = await readKasPaymentRecords();
   const paidMap = new Map<string, { nominal: number; tgl: string }>();
 
-  for (const row of kasRows) {
-    const rNama = row[0] ? String(row[0]).trim() : '';
-    const rBulan = row[1] ? String(row[1]).trim() : '';
-    const rTahun = row[2] ? parseInt(String(row[2]).trim(), 10) : 0;
-    const rNominal = row[3] ? parseFloat(String(row[3]).replace(/[^0-9.]/g, '')) || NOMINAL_IURAN_DEFAULT : NOMINAL_IURAN_DEFAULT;
-    const rTgl = row[4] ? String(row[4]).trim() : '-';
-
-    if (
-      rBulan.toLowerCase() === bulan.toLowerCase() &&
-      rTahun === tahun
-    ) {
-      const key = rNama.toLowerCase();
+  for (const r of records) {
+    if (r.bulan.toLowerCase() === bulan.toLowerCase() && r.tahun === tahun) {
+      const key = r.nama.toLowerCase();
       const existing = paidMap.get(key);
       if (existing) {
         paidMap.set(key, {
-          nominal: existing.nominal + rNominal,
-          tgl: rTgl !== '-' ? rTgl : existing.tgl,
+          nominal: existing.nominal + r.nominal,
+          tgl: r.tgl && r.tgl !== '-' ? r.tgl : existing.tgl,
         });
       } else {
-        paidMap.set(key, { nominal: rNominal, tgl: rTgl });
+        paidMap.set(key, { nominal: r.nominal, tgl: r.tgl || '-' });
       }
     }
   }
@@ -585,33 +532,16 @@ export async function cekStatusKasAnggota(
     };
   }
 
-  const auth = getGoogleAuth();
-  const sheets = google.sheets({ version: 'v4', auth });
-  const spreadsheetId = getSpreadsheetId();
-
-  const resKas = await sheets.spreadsheets.values.get({
-    spreadsheetId,
-    range: `'${SHEET_KAS_ANGGOTA}'!A2:E`,
-  });
-
-  const kasRows = resKas.data.values || [];
+  const records = await readKasPaymentRecords();
   const lunasBulanSet = new Set<string>();
   let totalBayar = 0;
 
-  for (const row of kasRows) {
-    const rNama = row[0] ? String(row[0]).trim() : '';
-    const rBulan = row[1] ? String(row[1]).trim() : '';
-    const rTahun = row[2] ? parseInt(String(row[2]).trim(), 10) : 0;
-    const rNominal = row[3] ? parseFloat(String(row[3]).replace(/[^0-9.]/g, '')) || NOMINAL_IURAN_DEFAULT : NOMINAL_IURAN_DEFAULT;
-
-    if (
-      rNama.toLowerCase() === anggota.nama.toLowerCase() &&
-      rTahun === tahun
-    ) {
-      const bNormal = normalisasiBulan(rBulan);
+  for (const r of records) {
+    if (r.nama.toLowerCase() === anggota.nama.toLowerCase() && r.tahun === tahun) {
+      const bNormal = normalisasiBulan(r.bulan);
       if (bNormal) {
         lunasBulanSet.add(bNormal);
-        totalBayar += rNominal;
+        totalBayar += r.nominal;
       }
     }
   }
@@ -664,29 +594,13 @@ export async function getKasTahunanMatrix(
 }> {
   await ensureAnggotaSheets();
   const daftarAktif = await getDaftarAnggota(true);
-
-  const auth = getGoogleAuth();
-  const sheets = google.sheets({ version: 'v4', auth });
-  const spreadsheetId = getSpreadsheetId();
-
-  const resKas = await sheets.spreadsheets.values.get({
-    spreadsheetId,
-    range: `'${SHEET_KAS_ANGGOTA}'!A2:E`,
-  });
-
-  const kasRows = resKas.data.values || [];
+  const records = await readKasPaymentRecords();
   const paidMap = new Map<string, { months: Set<string>; total: number }>();
 
-  for (const row of kasRows) {
-    const rNama = row[0] ? String(row[0]).trim().toLowerCase() : '';
-    const rBulan = row[1] ? String(row[1]).trim() : '';
-    const rTahun = row[2] ? parseInt(String(row[2]).trim(), 10) : 0;
-    const rNominal = row[3]
-      ? parseFloat(String(row[3]).replace(/[^0-9.]/g, '')) || NOMINAL_IURAN_DEFAULT
-      : NOMINAL_IURAN_DEFAULT;
-
-    if (!rNama || rTahun !== tahun) continue;
-    const bNormal = normalisasiBulan(rBulan);
+  for (const r of records) {
+    if (r.tahun !== tahun) continue;
+    const rNama = r.nama.toLowerCase();
+    const bNormal = normalisasiBulan(r.bulan);
     if (!bNormal) continue;
 
     if (!paidMap.has(rNama)) {
@@ -695,7 +609,7 @@ export async function getKasTahunanMatrix(
     const entry = paidMap.get(rNama)!;
     if (!entry.months.has(bNormal)) {
       entry.months.add(bNormal);
-      entry.total += rNominal;
+      entry.total += r.nominal;
     }
   }
 
@@ -749,44 +663,21 @@ export async function batalPembayaranKas(
     return { success: false, message: `Nama bulan "${bulanQuery}" tidak valid.` };
   }
 
-  const auth = getGoogleAuth();
-  const sheets = google.sheets({ version: 'v4', auth });
-  const spreadsheetId = getSpreadsheetId();
-
-  const resKas = await sheets.spreadsheets.values.get({
-    spreadsheetId,
-    range: `'${SHEET_KAS_ANGGOTA}'!A2:E`,
-  });
-
-  const kasRows = resKas.data.values || [];
+  const records = await readKasPaymentRecords();
   const qNama = namaQuery.trim().toLowerCase();
-  let targetRowIndex = -1;
+  const idx = records.findIndex(
+    (r) =>
+      r.nama.toLowerCase() === qNama &&
+      r.bulan.toLowerCase() === bulan.toLowerCase() &&
+      r.tahun === tahun
+  );
 
-  for (let i = 0; i < kasRows.length; i++) {
-    const row = kasRows[i];
-    const rNama = row[0] ? String(row[0]).trim().toLowerCase() : '';
-    const rBulan = row[1] ? String(row[1]).trim().toLowerCase() : '';
-    const rTahun = row[2] ? parseInt(String(row[2]).trim(), 10) : 0;
-
-    if (rNama === qNama && rBulan === bulan.toLowerCase() && rTahun === tahun) {
-      targetRowIndex = i + 2;
-      break;
-    }
-  }
-
-  if (targetRowIndex < 0) {
+  if (idx < 0) {
     return { success: false, message: 'Data pembayaran kas tidak ditemukan.' };
   }
 
-  // Kosongkan baris tersebut di sheet Kas_Anggota
-  await sheets.spreadsheets.values.clear({
-    spreadsheetId,
-    range: `'${SHEET_KAS_ANGGOTA}'!A${targetRowIndex}:G${targetRowIndex}`,
-  });
-
-  await syncKasMatrixSheet(tahun).catch((e) =>
-    console.warn('Gagal sinkronisasi Rekap_Kas:', e)
-  );
+  records.splice(idx, 1);
+  await writeKasMatrixToSheet(records, tahun);
 
   return {
     success: true,
@@ -794,7 +685,22 @@ export async function batalPembayaranKas(
   };
 }
 
-const BULAN_SHORT_LABELS = ['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES'];
+interface KasPaymentRecord {
+  nama: string;
+  bulan: string;
+  tahun: number;
+  nominal: number;
+  tgl: string;
+}
+
+function parseShortTglToIso(cellText: string): string {
+  const m = cellText.match(/\((\d{2})\/(\d{2})\/(\d{2,4})\)/);
+  if (m) {
+    const yyyy = m[3].length === 2 ? `20${m[3]}` : m[3];
+    return `${yyyy}-${m[2]}-${m[1]}`;
+  }
+  return '';
+}
 
 function formatShortTgl(raw: string): string {
   const m = String(raw || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -803,110 +709,140 @@ function formatShortTgl(raw: string): string {
 }
 
 /**
- * Menyinkronkan sheet matrix rekap kas per tahun (`Rekap_Kas_2026`, dll.)
- * Format tabel: Nama Anggota | Jabatan | Status | JAN..DES | Total Bayar | Kurang (tanpa warna).
+ * Membaca data pembayaran kas dari sheet `Kas_Anggota` (mendukung format matrix baru maupun log lama)
  */
-export async function syncKasMatrixSheet(
-  tahun: number = new Date().getFullYear()
-): Promise<void> {
+async function readKasPaymentRecords(): Promise<KasPaymentRecord[]> {
   await ensureAnggotaSheets();
+  const auth = getGoogleAuth();
+  const sheets = google.sheets({ version: 'v4', auth });
+  const spreadsheetId = getSpreadsheetId();
+
+  const res = await sheets.spreadsheets.values.get({
+    spreadsheetId,
+    range: `'${SHEET_KAS_ANGGOTA}'!A1:R`,
+  });
+  const rows = res.data.values || [];
+  if (rows.length <= 1) return [];
+
+  const header = rows[0] || [];
+  const isMatrixHeader =
+    String(header[1] || '').trim().toLowerCase() === 'tahun' &&
+    String(header[4] || '').trim().toUpperCase() === 'JAN';
+
+  const records: KasPaymentRecord[] = [];
+
+  for (let i = 1; i < rows.length; i++) {
+    const r = rows[i];
+    if (!r || !r[0]) continue;
+    const nama = String(r[0]).trim();
+    const col1 = String(r[1] || '').trim();
+
+    if (isMatrixHeader || /^\d{4}$/.test(col1)) {
+      const tahun = parseInt(col1, 10) || new Date().getFullYear();
+      for (let mIdx = 0; mIdx < DAFTAR_BULAN.length; mIdx++) {
+        const cell = String(r[4 + mIdx] || '').trim();
+        if (!cell || !/lunas/i.test(cell)) continue;
+        const firstLine = cell.split('\n')[0] || '';
+        const nominal =
+          parseFloat(firstLine.replace(/[^0-9]/g, '')) || NOMINAL_IURAN_DEFAULT;
+        const tgl = parseShortTglToIso(cell);
+        records.push({
+          nama,
+          bulan: DAFTAR_BULAN[mIdx],
+          tahun,
+          nominal,
+          tgl,
+        });
+      }
+    } else {
+      const bNormal = normalisasiBulan(col1);
+      const tahun = parseInt(String(r[2] || '').trim(), 10) || new Date().getFullYear();
+      if (!bNormal) continue;
+      const nominal =
+        parseFloat(String(r[3] || '').replace(/[^0-9]/g, '')) || NOMINAL_IURAN_DEFAULT;
+      const tgl = String(r[4] || '').trim();
+      records.push({ nama, bulan: bNormal, tahun, nominal, tgl });
+    }
+  }
+
+  return records;
+}
+
+/**
+ * Menulis dan merapikan sheet `Kas_Anggota` langsung dalam bentuk tabel matrix (tanpa warna)
+ */
+async function writeKasMatrixToSheet(
+  records: KasPaymentRecord[],
+  defaultTahun: number = new Date().getFullYear()
+): Promise<void> {
   const daftarAnggota = await getDaftarAnggota(false);
   const auth = getGoogleAuth();
   const sheets = google.sheets({ version: 'v4', auth });
   const spreadsheetId = getSpreadsheetId();
 
-  const sheetTitle = `Rekap_Kas_${tahun}`;
   const meta = await sheets.spreadsheets.get({
     spreadsheetId,
     fields: 'sheets.properties(sheetId,title)',
   });
-  let targetSheet = meta.data.sheets?.find((s) => s.properties?.title === sheetTitle);
-  let sheetId = targetSheet?.properties?.sheetId;
-  if (!targetSheet) {
-    const addRes = await sheets.spreadsheets.batchUpdate({
-      spreadsheetId,
-      requestBody: {
-        requests: [{ addSheet: { properties: { title: sheetTitle } } }],
-      },
-    });
-    sheetId = addRes.data.replies?.[0]?.addSheet?.properties?.sheetId ?? undefined;
+  const targetSheet = meta.data.sheets?.find((s) => s.properties?.title === SHEET_KAS_ANGGOTA);
+  const sheetId = targetSheet?.properties?.sheetId;
+
+  const yearsSet = new Set<number>([defaultTahun]);
+  for (const r of records) {
+    if (r.tahun > 2000) yearsSet.add(r.tahun);
   }
+  const years = Array.from(yearsSet).sort((a, b) => b - a);
 
-  const resKas = await sheets.spreadsheets.values.get({
-    spreadsheetId,
-    range: `'${SHEET_KAS_ANGGOTA}'!A2:E`,
-  });
-  const kasRows = resKas.data.values || [];
-
-  // Map namaLower -> Map bulan -> { nominal, tgl }
-  const paidByMember = new Map<string, Map<string, { nominal: number; tgl: string }>>();
-  for (const row of kasRows) {
-    const rNama = row[0] ? String(row[0]).trim().toLowerCase() : '';
-    const rBulan = row[1] ? String(row[1]).trim() : '';
-    const rTahun = row[2] ? parseInt(String(row[2]).trim(), 10) : 0;
-    const rNominal = row[3]
-      ? parseFloat(String(row[3]).replace(/[^0-9.]/g, '')) || NOMINAL_IURAN_DEFAULT
-      : NOMINAL_IURAN_DEFAULT;
-    const rTgl = row[4] ? String(row[4]).trim() : '';
-
-    if (!rNama || rTahun !== tahun) continue;
-    const bNormal = normalisasiBulan(rBulan);
-    if (!bNormal) continue;
-
-    if (!paidByMember.has(rNama)) {
-      paidByMember.set(rNama, new Map());
-    }
-    const mMap = paidByMember.get(rNama)!;
-    if (!mMap.has(bNormal)) {
-      mMap.set(bNormal, { nominal: rNominal, tgl: rTgl });
-    }
-  }
-
-  const headerRow = [
-    'Nama Anggota',
-    'Jabatan',
-    'Status',
-    ...BULAN_SHORT_LABELS,
-    'Total Bayar',
-    'Kurang',
-  ];
-
+  const bodyRows: string[][] = [];
   const targetTahunan = 12 * NOMINAL_IURAN_DEFAULT;
-  const bodyRows = daftarAnggota.map((a) => {
-    const mMap = paidByMember.get(a.nama.toLowerCase());
-    let totalBayar = 0;
 
-    const monthCells = DAFTAR_BULAN.map((bFull) => {
-      const info = mMap?.get(bFull);
-      if (info) {
-        totalBayar += info.nominal;
-        const rp = `Rp${info.nominal.toLocaleString('id-ID')}`;
-        const tgl = formatShortTgl(info.tgl);
-        return tgl ? `${rp}\nLUNAS (${tgl})` : `${rp}\nLUNAS`;
-      }
-      return 'Rp0\nBELUM BAYAR';
-    });
+  for (const tahun of years) {
+    const paidByMember = new Map<string, Map<string, { nominal: number; tgl: string }>>();
+    for (const r of records) {
+      if (r.tahun !== tahun) continue;
+      const key = r.nama.toLowerCase();
+      if (!paidByMember.has(key)) paidByMember.set(key, new Map());
+      const mMap = paidByMember.get(key)!;
+      if (!mMap.has(r.bulan)) mMap.set(r.bulan, { nominal: r.nominal, tgl: r.tgl });
+    }
 
-    const kurang = Math.max(0, targetTahunan - totalBayar);
-    return [
-      a.nama,
-      a.jabatan || 'Anggota',
-      a.status || 'Aktif',
-      ...monthCells,
-      `Rp${totalBayar.toLocaleString('id-ID')}`,
-      `Rp${kurang.toLocaleString('id-ID')}`,
-    ];
-  });
+    for (const a of daftarAnggota) {
+      const mMap = paidByMember.get(a.nama.toLowerCase());
+      let totalBayar = 0;
+
+      const monthCells = DAFTAR_BULAN.map((bFull) => {
+        const info = mMap?.get(bFull);
+        if (info) {
+          totalBayar += info.nominal;
+          const rp = `Rp${info.nominal.toLocaleString('id-ID')}`;
+          const tgl = formatShortTgl(info.tgl);
+          return tgl ? `${rp}\nLUNAS (${tgl})` : `${rp}\nLUNAS`;
+        }
+        return 'Rp0\nBELUM BAYAR';
+      });
+
+      const kurang = Math.max(0, targetTahunan - totalBayar);
+      bodyRows.push([
+        a.nama,
+        String(tahun),
+        a.jabatan || 'Anggota',
+        a.status || 'Aktif',
+        ...monthCells,
+        `Rp${totalBayar.toLocaleString('id-ID')}`,
+        `Rp${kurang.toLocaleString('id-ID')}`,
+      ]);
+    }
+  }
 
   await sheets.spreadsheets.values.clear({
     spreadsheetId,
-    range: `'${sheetTitle}'!A1:Q`,
+    range: `'${SHEET_KAS_ANGGOTA}'!A1:R`,
   });
 
-  const allValues = [headerRow, ...bodyRows];
+  const allValues = [HEADER_KAS_ANGGOTA, ...bodyRows];
   await sheets.spreadsheets.values.update({
     spreadsheetId,
-    range: `'${sheetTitle}'!A1:Q${allValues.length}`,
+    range: `'${SHEET_KAS_ANGGOTA}'!A1:R${allValues.length}`,
     valueInputOption: 'USER_ENTERED',
     requestBody: { values: allValues },
   });
@@ -920,7 +856,6 @@ export async function syncKasMatrixSheet(
     };
 
     const requests: any[] = [
-      // Freeze header row & Nama Anggota column
       {
         updateSheetProperties: {
           properties: {
@@ -930,21 +865,19 @@ export async function syncKasMatrixSheet(
           fields: 'gridProperties.frozenRowCount,gridProperties.frozenColumnCount',
         },
       },
-      // Column widths
       { updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: 0, endIndex: 1 }, properties: { pixelSize: 190 }, fields: 'pixelSize' } },
-      { updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: 1, endIndex: 2 }, properties: { pixelSize: 150 }, fields: 'pixelSize' } },
-      { updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: 2, endIndex: 3 }, properties: { pixelSize: 85 }, fields: 'pixelSize' } },
-      { updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: 3, endIndex: 15 }, properties: { pixelSize: 120 }, fields: 'pixelSize' } },
-      { updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: 15, endIndex: 17 }, properties: { pixelSize: 115 }, fields: 'pixelSize' } },
-      // Row heights
+      { updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: 1, endIndex: 2 }, properties: { pixelSize: 70 }, fields: 'pixelSize' } },
+      { updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: 2, endIndex: 3 }, properties: { pixelSize: 150 }, fields: 'pixelSize' } },
+      { updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: 3, endIndex: 4 }, properties: { pixelSize: 80 }, fields: 'pixelSize' } },
+      { updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: 4, endIndex: 16 }, properties: { pixelSize: 120 }, fields: 'pixelSize' } },
+      { updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: 16, endIndex: 18 }, properties: { pixelSize: 115 }, fields: 'pixelSize' } },
       { updateDimensionProperties: { range: { sheetId, dimension: 'ROWS', startIndex: 0, endIndex: 1 }, properties: { pixelSize: 36 }, fields: 'pixelSize' } },
       ...(totalRows > 1
         ? [{ updateDimensionProperties: { range: { sheetId, dimension: 'ROWS', startIndex: 1, endIndex: totalRows }, properties: { pixelSize: 44 }, fields: 'pixelSize' } }]
         : []),
-      // Borders for all cells
       {
         updateBorders: {
-          range: { sheetId, startRowIndex: 0, endRowIndex: totalRows, startColumnIndex: 0, endColumnIndex: 17 },
+          range: { sheetId, startRowIndex: 0, endRowIndex: totalRows, startColumnIndex: 0, endColumnIndex: 18 },
           top: borderStyle,
           bottom: borderStyle,
           left: borderStyle,
@@ -953,10 +886,9 @@ export async function syncKasMatrixSheet(
           innerVertical: borderStyle,
         },
       },
-      // Header row styling (bold, centered, clean light neutral)
       {
         repeatCell: {
-          range: { sheetId, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: 17 },
+          range: { sheetId, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: 18 },
           cell: {
             userEnteredFormat: {
               backgroundColor: { red: 0.95, green: 0.96, blue: 0.98 },
@@ -968,12 +900,11 @@ export async function syncKasMatrixSheet(
           fields: 'userEnteredFormat(backgroundColor,horizontalAlignment,verticalAlignment,textFormat)',
         },
       },
-      // Data rows: plain white, middle-aligned, wrapped
       ...(totalRows > 1
         ? [
             {
               repeatCell: {
-                range: { sheetId, startRowIndex: 1, endRowIndex: totalRows, startColumnIndex: 0, endColumnIndex: 17 },
+                range: { sheetId, startRowIndex: 1, endRowIndex: totalRows, startColumnIndex: 0, endColumnIndex: 18 },
                 cell: {
                   userEnteredFormat: {
                     backgroundColor: { red: 1, green: 1, blue: 1 },
@@ -985,7 +916,6 @@ export async function syncKasMatrixSheet(
                 fields: 'userEnteredFormat(backgroundColor,verticalAlignment,wrapStrategy,textFormat)',
               },
             },
-            // Nama Anggota bold & left
             {
               repeatCell: {
                 range: { sheetId, startRowIndex: 1, endRowIndex: totalRows, startColumnIndex: 0, endColumnIndex: 1 },
@@ -998,10 +928,9 @@ export async function syncKasMatrixSheet(
                 fields: 'userEnteredFormat(horizontalAlignment,textFormat)',
               },
             },
-            // Status & Bulan columns centered
             {
               repeatCell: {
-                range: { sheetId, startRowIndex: 1, endRowIndex: totalRows, startColumnIndex: 2, endColumnIndex: 15 },
+                range: { sheetId, startRowIndex: 1, endRowIndex: totalRows, startColumnIndex: 3, endColumnIndex: 16 },
                 cell: {
                   userEnteredFormat: {
                     horizontalAlignment: 'CENTER',
@@ -1010,10 +939,9 @@ export async function syncKasMatrixSheet(
                 fields: 'userEnteredFormat.horizontalAlignment',
               },
             },
-            // Total Bayar & Kurang bold right-aligned
             {
               repeatCell: {
-                range: { sheetId, startRowIndex: 1, endRowIndex: totalRows, startColumnIndex: 15, endColumnIndex: 17 },
+                range: { sheetId, startRowIndex: 1, endRowIndex: totalRows, startColumnIndex: 16, endColumnIndex: 18 },
                 cell: {
                   userEnteredFormat: {
                     horizontalAlignment: 'RIGHT',
@@ -1032,4 +960,11 @@ export async function syncKasMatrixSheet(
       requestBody: { requests },
     });
   }
+}
+
+export async function syncKasMatrixSheet(
+  tahun: number = new Date().getFullYear()
+): Promise<void> {
+  const records = await readKasPaymentRecords();
+  await writeKasMatrixToSheet(records, tahun);
 }
