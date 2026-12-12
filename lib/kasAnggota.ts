@@ -818,16 +818,18 @@ export async function syncKasMatrixSheet(
   const sheetTitle = `Rekap_Kas_${tahun}`;
   const meta = await sheets.spreadsheets.get({
     spreadsheetId,
-    fields: 'sheets.properties.title',
+    fields: 'sheets.properties(sheetId,title)',
   });
-  const exists = meta.data.sheets?.some((s) => s.properties?.title === sheetTitle);
-  if (!exists) {
-    await sheets.spreadsheets.batchUpdate({
+  let targetSheet = meta.data.sheets?.find((s) => s.properties?.title === sheetTitle);
+  let sheetId = targetSheet?.properties?.sheetId;
+  if (!targetSheet) {
+    const addRes = await sheets.spreadsheets.batchUpdate({
       spreadsheetId,
       requestBody: {
         requests: [{ addSheet: { properties: { title: sheetTitle } } }],
       },
     });
+    sheetId = addRes.data.replies?.[0]?.addSheet?.properties?.sheetId ?? undefined;
   }
 
   const resKas = await sheets.spreadsheets.values.get({
@@ -908,4 +910,126 @@ export async function syncKasMatrixSheet(
     valueInputOption: 'USER_ENTERED',
     requestBody: { values: allValues },
   });
+
+  if (sheetId !== undefined && sheetId !== null) {
+    const totalRows = allValues.length;
+    const borderStyle = {
+      style: 'SOLID',
+      width: 1,
+      color: { red: 0.82, green: 0.85, blue: 0.89 },
+    };
+
+    const requests: any[] = [
+      // Freeze header row & Nama Anggota column
+      {
+        updateSheetProperties: {
+          properties: {
+            sheetId,
+            gridProperties: { frozenRowCount: 1, frozenColumnCount: 1 },
+          },
+          fields: 'gridProperties.frozenRowCount,gridProperties.frozenColumnCount',
+        },
+      },
+      // Column widths
+      { updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: 0, endIndex: 1 }, properties: { pixelSize: 190 }, fields: 'pixelSize' } },
+      { updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: 1, endIndex: 2 }, properties: { pixelSize: 150 }, fields: 'pixelSize' } },
+      { updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: 2, endIndex: 3 }, properties: { pixelSize: 85 }, fields: 'pixelSize' } },
+      { updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: 3, endIndex: 15 }, properties: { pixelSize: 120 }, fields: 'pixelSize' } },
+      { updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: 15, endIndex: 17 }, properties: { pixelSize: 115 }, fields: 'pixelSize' } },
+      // Row heights
+      { updateDimensionProperties: { range: { sheetId, dimension: 'ROWS', startIndex: 0, endIndex: 1 }, properties: { pixelSize: 36 }, fields: 'pixelSize' } },
+      ...(totalRows > 1
+        ? [{ updateDimensionProperties: { range: { sheetId, dimension: 'ROWS', startIndex: 1, endIndex: totalRows }, properties: { pixelSize: 44 }, fields: 'pixelSize' } }]
+        : []),
+      // Borders for all cells
+      {
+        updateBorders: {
+          range: { sheetId, startRowIndex: 0, endRowIndex: totalRows, startColumnIndex: 0, endColumnIndex: 17 },
+          top: borderStyle,
+          bottom: borderStyle,
+          left: borderStyle,
+          right: borderStyle,
+          innerHorizontal: borderStyle,
+          innerVertical: borderStyle,
+        },
+      },
+      // Header row styling (bold, centered, clean light neutral)
+      {
+        repeatCell: {
+          range: { sheetId, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: 17 },
+          cell: {
+            userEnteredFormat: {
+              backgroundColor: { red: 0.95, green: 0.96, blue: 0.98 },
+              horizontalAlignment: 'CENTER',
+              verticalAlignment: 'MIDDLE',
+              textFormat: { bold: true, fontSize: 10 },
+            },
+          },
+          fields: 'userEnteredFormat(backgroundColor,horizontalAlignment,verticalAlignment,textFormat)',
+        },
+      },
+      // Data rows: plain white, middle-aligned, wrapped
+      ...(totalRows > 1
+        ? [
+            {
+              repeatCell: {
+                range: { sheetId, startRowIndex: 1, endRowIndex: totalRows, startColumnIndex: 0, endColumnIndex: 17 },
+                cell: {
+                  userEnteredFormat: {
+                    backgroundColor: { red: 1, green: 1, blue: 1 },
+                    verticalAlignment: 'MIDDLE',
+                    wrapStrategy: 'WRAP',
+                    textFormat: { bold: false, fontSize: 10 },
+                  },
+                },
+                fields: 'userEnteredFormat(backgroundColor,verticalAlignment,wrapStrategy,textFormat)',
+              },
+            },
+            // Nama Anggota bold & left
+            {
+              repeatCell: {
+                range: { sheetId, startRowIndex: 1, endRowIndex: totalRows, startColumnIndex: 0, endColumnIndex: 1 },
+                cell: {
+                  userEnteredFormat: {
+                    horizontalAlignment: 'LEFT',
+                    textFormat: { bold: true, fontSize: 10 },
+                  },
+                },
+                fields: 'userEnteredFormat(horizontalAlignment,textFormat)',
+              },
+            },
+            // Status & Bulan columns centered
+            {
+              repeatCell: {
+                range: { sheetId, startRowIndex: 1, endRowIndex: totalRows, startColumnIndex: 2, endColumnIndex: 15 },
+                cell: {
+                  userEnteredFormat: {
+                    horizontalAlignment: 'CENTER',
+                  },
+                },
+                fields: 'userEnteredFormat.horizontalAlignment',
+              },
+            },
+            // Total Bayar & Kurang bold right-aligned
+            {
+              repeatCell: {
+                range: { sheetId, startRowIndex: 1, endRowIndex: totalRows, startColumnIndex: 15, endColumnIndex: 17 },
+                cell: {
+                  userEnteredFormat: {
+                    horizontalAlignment: 'RIGHT',
+                    textFormat: { bold: true, fontSize: 10 },
+                  },
+                },
+                fields: 'userEnteredFormat(horizontalAlignment,textFormat)',
+              },
+            },
+          ]
+        : []),
+    ];
+
+    await sheets.spreadsheets.batchUpdate({
+      spreadsheetId,
+      requestBody: { requests },
+    });
+  }
 }
